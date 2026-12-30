@@ -700,8 +700,6 @@
   "Riz à 100 °C en remuant doucement en sens inverse.": "Arroz a 100 °C, mexendo suavemente em sentido inverso.",
   "Chauffe l'eau et s'arrête dès qu'elle bout, au plus tard à la fin de la durée.": "Aquece a água e para assim que ferve, o mais tardar no fim do tempo.",
   "Chauffe l'eau à 100 °C en remuant doucement.": "Aquece a água a 100 °C, mexendo suavemente.",
-  "Rinçage rapide du bol à l'eau : 1 min 30 à 37 °C.": "Enxaguamento rápido do copo com água: 1 min 30 s a 37 °C.",
-  "Nettoyage de l'appli d'origine : chauffe l'eau à 40 °C, puis brasse fort.": "Limpeza da app original: aquece a água a 40 °C e mexe a alta velocidade.",
   "Programme du Monsieur Cuisine Smart, comme sur son appli d'origine.": "Programa do Monsieur Cuisine Smart, tal como na app original.",
   "Robot": "Robot",
   "Changer de robot": "Mudar de robot",
@@ -1477,5 +1475,10 @@
   "Réglage gardé : il est dans Programmes, en bas.": "Definição guardada: está em baixo, em Programas.",
   "Remplacer ce réglage ?": "Substituir esta definição?",
   "Un réglage gardé s'appelle déjà « %s ».": "Já existe uma definição guardada com o nome «%s».",
-  "Remplacer": "Substituir"
+  "Remplacer": "Substituir",
+  "Ensuite : %s": "A seguir: %s",
+  "Étapes suivantes": "Passos seguintes",
+  "Nettoyage normal": "Limpeza normal",
+  "+ chauffe": "+ aquecimento",
+  "1 L d'eau chaude et une goutte de liquide vaisselle. Le nettoyage long chauffe d'abord l'eau à 40 °C.": "1 L de água quente e uma gota de detergente da loiça. A limpeza longa aquece primeiro a água a 40 °C."
 }

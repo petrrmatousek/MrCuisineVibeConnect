@@ -907,7 +907,8 @@ class MachineController(
      * Fin anticipée d'une phase, d'après une réponse de la base reçue après son début (jamais un
      * échantillon antérieur ni périmé) :
      *  - préchauffe du nettoyage long (Smart) : la carte a levé le bit 5 (« température atteinte »)
-     *    pour la trame de cette phase (même niveau de température) ;
+     *    pour la trame de cette phase (même niveau de température), ou la base mesure
+     *    [Phase.untilMeasuredC] sans interruption, comme pour l'eau ci-dessous ;
      *  - préchauffage de la vapeur (Connect) : la température mesurée atteint [Phase.untilMeasuredC]
      *    (le bit 5 n'y sert à rien : l'eau qui bout n'atteint jamais les 120 °C demandés) ;
      *  - Chauffer l'eau (Smart) : la base chauffe et mesure [Phase.untilMeasuredC] sans interruption
@@ -923,17 +924,17 @@ class MachineController(
             j.boilSinceMs = null
             return false
         }
+        val level = p.setting.program?.level
+        if (p.untilTemperature && level != null && t.aboveTargetTemperature && t.targetTemperatureLevel == level) return true
         if (c != null && !p.preheat) {
-            if (!t.heaterOn || t.targetTemperatureLevel != p.setting.program?.level || t.actualTemperature < c) {
+            if (!t.heaterOn || t.targetTemperatureLevel != level || t.actualTemperature < c) {
                 j.boilSinceMs = null
                 return false
             }
             val since = j.boilSinceMs ?: now.also { j.boilSinceMs = it }
             return now - since >= Limits.KETTLE_BOIL_HOLD_MS
         }
-        if (c != null) return codec.temperatureReliable && t.actualTemperature >= c
-        val level = p.setting.program?.level ?: return false
-        return t.aboveTargetTemperature && t.targetTemperatureLevel == level
+        return c != null && codec.temperatureReliable && t.actualTemperature >= c
     }
 
     /**
@@ -1061,11 +1062,12 @@ class MachineController(
         val j = job
         val remaining = if (j == null) 0L else {
             val r = (j.spec.totalMs - j.totalElapsed).coerceAtLeast(0)
-            // Programme à étapes non cyclique : il finit avec sa dernière étape (préchauffe du
-            // nettoyage long finie tôt, par exemple).
+            // Programme à étapes non cyclique : il finit avec sa dernière étape. Une chauffe qui s'arrête
+            // à la température (nettoyage long, 15 min au plus) ne compte pas : le temps affiché est
+            // celui du brassage, il attend pendant la chauffe.
             if (j.spec.capturedSteps && !j.spec.cyclic) minOf(r,
-                (j.phase.durationMs - j.phaseElapsed).coerceAtLeast(0) +
-                    j.spec.phases.drop(j.phaseIndex + 1).sumOf { minOf(it.durationMs, j.spec.totalMs) })
+                (if (j.phase.untilTemperature) 0L else (j.phase.durationMs - j.phaseElapsed).coerceAtLeast(0)) +
+                    j.spec.phases.drop(j.phaseIndex + 1).filter { !it.untilTemperature }.sumOf { minOf(it.durationMs, j.spec.totalMs) })
             else r
         }
         val s = j?.phase?.setting

@@ -92,7 +92,8 @@ data class Phase(
     /**
      * La phase finit dès qu'une température du bol mesurée par la base, reçue après son début,
      * atteint ce seuil (°C), au plus après [durationMs]. Null : pas de seuil. Seulement pour un
-     * [preheat] ou pour l'eau qui bout ([Programs.smartKettle]), voir [SafetyPolicy.checkJob].
+     * [preheat], pour l'eau qui bout ([Programs.smartKettle]) ou la chauffe du nettoyage long
+     * ([Programs.smartNettoyageLong]), voir [SafetyPolicy.checkJob].
      */
     val untilMeasuredC: Int? = null,
     /**
@@ -345,10 +346,13 @@ object SafetyPolicy {
         if (spec.phases.any { it.untilTemperature && it.setting.program?.nettoyage != true })
             v += Violation("program", tr("Programme incohérent"))
         // Préchauffage : seulement en tête d'une vapeur, au réglage de la vapeur qui suit, 10 min au
-        // plus ; un seuil de température mesurée seulement pour lui et pour « Chauffer l'eau ».
+        // plus ; un seuil de température mesurée seulement pour lui, pour « Chauffer l'eau » et pour la
+        // chauffe du nettoyage long.
         val kettle = spec.kind == JobKind.PROGRAM && !spec.cyclic && spec.phases.singleOrNull()
             ?.let { it.setting.program == SmartProgram.KETTLE && it.untilMeasuredC == Limits.KETTLE_BOIL_C } == true
-        if (spec.phases.withIndex().any { (i, p) -> (p.untilMeasuredC != null && !p.preheat && !kettle) || (p.preheat &&
+        fun cleaningHeat(p: Phase) = p.untilTemperature && p.setting.program == SmartProgram.NETTOYAGE_CHAUFFE &&
+            p.untilMeasuredC == Limits.MAX_C_CLEANING
+        if (spec.phases.withIndex().any { (i, p) -> (p.untilMeasuredC != null && !p.preheat && !kettle && !cleaningHeat(p)) || (p.preheat &&
                 (i != 0 || spec.kind != JobKind.STEAM || spec.cyclic || spec.phases.size < 2 || p.durationMs > Limits.MAX_MS_STEAM_PREHEAT ||
                     p.untilTemperature || p.setting != spec.phases[1].setting || spec.phases[1].preheat)) })
             v += Violation("program", tr("Programme incohérent"))
@@ -570,7 +574,8 @@ object Programs {
 
     /**
      * Nettoyage long : 30 s v10 (37 °C) ; préchauffe à 40 °C, vitesse 1, jusqu'à « température
-     * atteinte » (15 min au plus) ; puis 2 × [25 s v10, 15 s v4 inverse] et 25 s v10 sans chauffe.
+     * atteinte » ou 40 °C mesurés pendant [Limits.KETTLE_BOIL_HOLD_MS] (le SKMS 1200 C1 ne lève pas
+     * toujours ce bit), 15 min au plus ; puis 2 × [25 s v10, 15 s v4 inverse] et 25 s v10 sans chauffe.
      * Minuterie fixe comme l'appli d'origine : 15 min 30, puis 1 min 45.
      */
     fun smartNettoyageLong(label: String): JobSpec {
@@ -578,11 +583,15 @@ object Programs {
         val apres = PhaseTimer.Fixed(2 * 40 + 25)
         return etapes(JobKind.PROGRAM, label, app.toque.core.protocol.NETTOYAGE_MAX_S * 1000L, false,
             etape(SmartProgram.NETTOYAGE_V10, 30_000, avant),
-            etape(SmartProgram.NETTOYAGE_CHAUFFE, 15 * 60_000L, avant, untilTemperature = true),
+            etape(SmartProgram.NETTOYAGE_CHAUFFE, 15 * 60_000L, avant, untilTemperature = true)
+                .copy(untilMeasuredC = Limits.MAX_C_CLEANING),
             etape(SmartProgram.NETTOYAGE_V10, 25_000, apres), etape(SmartProgram.NETTOYAGE_V4_INVERSE, 15_000, apres),
             etape(SmartProgram.NETTOYAGE_V10, 25_000, apres), etape(SmartProgram.NETTOYAGE_V4_INVERSE, 15_000, apres),
             etape(SmartProgram.NETTOYAGE_FIN, 25_000, apres))
     }
+
+    /** Brassage du nettoyage long, sans sa chauffe (dont la durée dépend de l'eau versée). */
+    const val LONG_CLEAN_WASH_S = 30 + 2 * 40 + 25
 
     /** Smart : programme automatique de l'appli d'origine, une seule trame pendant [durationMs]. */
     fun smartProgram(p: SmartProgram, durationMs: Long, label: String, hotBlendConfirmed: Boolean = false, celsius: Int? = null) = JobSpec(

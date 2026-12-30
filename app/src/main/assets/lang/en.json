@@ -704,8 +704,6 @@
   "Riz à 100 °C en remuant doucement en sens inverse.": "Rice at 100 °C, stirring gently in reverse.",
   "Chauffe l'eau et s'arrête dès qu'elle bout, au plus tard à la fin de la durée.": "Heats water and stops as soon as it boils, at the latest when the time is up.",
   "Chauffe l'eau à 100 °C en remuant doucement.": "Heats water to 100 °C, stirring gently.",
-  "Rinçage rapide du bol à l'eau : 1 min 30 à 37 °C.": "Quick rinse of the bowl with water: 1 min 30 at 37 °C.",
-  "Nettoyage de l'appli d'origine : chauffe l'eau à 40 °C, puis brasse fort.": "The stock app's cleaning: heats the water to 40 °C, then stirs hard.",
   "Programme du Monsieur Cuisine Smart, comme sur son appli d'origine.": "Monsieur Cuisine Smart program, as in its stock app.",
   "Robot": "Robot",
   "Changer de robot": "Change robot",
@@ -1477,5 +1475,10 @@
   "Réglage gardé : il est dans Programmes, en bas.": "Setting saved: it is at the bottom of Programs.",
   "Remplacer ce réglage ?": "Replace this setting?",
   "Un réglage gardé s'appelle déjà « %s ».": "A saved setting is already called “%s”.",
-  "Remplacer": "Replace"
+  "Remplacer": "Replace",
+  "Ensuite : %s": "Next: %s",
+  "Étapes suivantes": "Next steps",
+  "Nettoyage normal": "Normal cleaning",
+  "+ chauffe": "+ heating",
+  "1 L d'eau chaude et une goutte de liquide vaisselle. Le nettoyage long chauffe d'abord l'eau à 40 °C.": "1 L of hot water and a drop of washing-up liquid. Long cleaning first heats the water to 40 °C."
 }

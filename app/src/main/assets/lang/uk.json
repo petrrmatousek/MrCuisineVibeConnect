@@ -704,8 +704,6 @@
   "Riz à 100 °C en remuant doucement en sens inverse.": "Варіння при 100°C, делікатний реверс",
   "Chauffe l'eau et s'arrête dès qu'elle bout, au plus tard à la fin de la durée.": "Нагріває воду й вимикається, щойно вона закипить, найпізніше після завершення часу.",
   "Chauffe l'eau à 100 °C en remuant doucement.": "Нагрів до 100°C з перемішуванням",
-  "Rinçage rapide du bol à l'eau : 1 min 30 à 37 °C.": "Швидке споліскування водою: 1,5 хв, 37°C",
-  "Nettoyage de l'appli d'origine : chauffe l'eau à 40 °C, puis brasse fort.": "Інтенсивна чистка на 40°C, високі оберти",
   "Programme du Monsieur Cuisine Smart, comme sur son appli d'origine.": "Програма Monsieur Cuisine Smart, як у його штатному додатку.",
   "Robot": "Робот",
   "Changer de robot": "Змінити робота",
@@ -1477,5 +1475,10 @@
   "Réglage gardé : il est dans Programmes, en bas.": "Налаштування збережено: воно внизу в Програмах.",
   "Remplacer ce réglage ?": "Замінити це налаштування?",
   "Un réglage gardé s'appelle déjà « %s ».": "Збережене налаштування з назвою «%s» уже існує.",
-  "Remplacer": "Замінити"
+  "Remplacer": "Замінити",
+  "Ensuite : %s": "Далі: %s",
+  "Étapes suivantes": "Наступні кроки",
+  "Nettoyage normal": "Звичайне миття",
+  "+ chauffe": "+ нагрів",
+  "1 L d'eau chaude et une goutte de liquide vaisselle. Le nettoyage long chauffe d'abord l'eau à 40 °C.": "1 л гарячої води і крапля засобу для посуду. Сильне миття спершу нагріває воду до 40 °C."
 }

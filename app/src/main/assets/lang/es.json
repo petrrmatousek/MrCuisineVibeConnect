@@ -708,8 +708,6 @@
   "Riz à 100 °C en remuant doucement en sens inverse.": "Arroz a 100 °C removiendo suavemente en sentido inverso.",
   "Chauffe l'eau et s'arrête dès qu'elle bout, au plus tard à la fin de la durée.": "Calienta el agua y se detiene en cuanto hierve, como máximo al acabar el tiempo.",
   "Chauffe l'eau à 100 °C en remuant doucement.": "Calienta el agua a 100 °C removiendo suavemente.",
-  "Rinçage rapide du bol à l'eau : 1 min 30 à 37 °C.": "Enjuague rápido del vaso con agua: 1 min 30 a 37 °C.",
-  "Nettoyage de l'appli d'origine : chauffe l'eau à 40 °C, puis brasse fort.": "Limpieza de la app original: calienta el agua a 40 °C y luego remueve fuerte.",
   "Programme du Monsieur Cuisine Smart, comme sur son appli d'origine.": "Programa del Monsieur Cuisine Smart, como en su app original.",
   "Robot": "Robot",
   "Changer de robot": "Cambiar de robot",
@@ -1477,5 +1475,10 @@
   "Réglage gardé : il est dans Programmes, en bas.": "Ajuste guardado: está abajo, en Programas.",
   "Remplacer ce réglage ?": "¿Sustituir este ajuste?",
   "Un réglage gardé s'appelle déjà « %s ».": "Ya hay un ajuste guardado llamado «%s».",
-  "Remplacer": "Sustituir"
+  "Remplacer": "Sustituir",
+  "Ensuite : %s": "Después: %s",
+  "Étapes suivantes": "Pasos siguientes",
+  "Nettoyage normal": "Limpieza normal",
+  "+ chauffe": "+ calentamiento",
+  "1 L d'eau chaude et une goutte de liquide vaisselle. Le nettoyage long chauffe d'abord l'eau à 40 °C.": "1 L de agua caliente y una gota de lavavajillas. La limpieza larga calienta primero el agua a 40 °C."
 }

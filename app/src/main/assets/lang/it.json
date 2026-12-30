@@ -704,8 +704,6 @@
   "Riz à 100 °C en remuant doucement en sens inverse.": "Riso a 100 °C mescolando piano in senso inverso.",
   "Chauffe l'eau et s'arrête dès qu'elle bout, au plus tard à la fin de la durée.": "Scalda l'acqua e si ferma appena bolle, al più tardi alla fine del tempo.",
   "Chauffe l'eau à 100 °C en remuant doucement.": "Scalda l'acqua a 100 °C mescolando piano.",
-  "Rinçage rapide du bol à l'eau : 1 min 30 à 37 °C.": "Risciacquo rapido del boccale con acqua: 1 min 30 a 37 °C.",
-  "Nettoyage de l'appli d'origine : chauffe l'eau à 40 °C, puis brasse fort.": "Pulizia dell'app originale: scalda l'acqua a 40 °C, poi mescola forte.",
   "Programme du Monsieur Cuisine Smart, comme sur son appli d'origine.": "Programma del Monsieur Cuisine Smart, come nella sua app originale.",
   "Robot": "Robot",
   "Changer de robot": "Cambia robot",
@@ -1477,5 +1475,10 @@
   "Réglage gardé : il est dans Programmes, en bas.": "Impostazione salvata: è in basso in Programmi.",
   "Remplacer ce réglage ?": "Sostituire questa impostazione?",
   "Un réglage gardé s'appelle déjà « %s ».": "Un'impostazione salvata si chiama già «%s».",
-  "Remplacer": "Sostituisci"
+  "Remplacer": "Sostituisci",
+  "Ensuite : %s": "Poi: %s",
+  "Étapes suivantes": "Passaggi successivi",
+  "Nettoyage normal": "Pulizia normale",
+  "+ chauffe": "+ riscaldamento",
+  "1 L d'eau chaude et une goutte de liquide vaisselle. Le nettoyage long chauffe d'abord l'eau à 40 °C.": "1 L di acqua calda e una goccia di detersivo per piatti. La pulizia lunga scalda prima l'acqua a 40 °C."
 }

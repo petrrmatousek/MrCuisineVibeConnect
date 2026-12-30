@@ -913,6 +913,43 @@ class SmartControllerTest {
         assertEquals(0, slow.last().function)
     }
 
+    /** Nettoyage long : la chauffe finit à 40 °C mesurés, même sans le bit 5 ; le temps affiché est celui du brassage. */
+    @Test fun longCleaningStopsHeatingAtFortyDegrees() {
+        // À froid le Smart ne mesure pas : le contenu est supposé chaud, la vitesse 10 se confirme.
+        val spec = Programs.smartNettoyageLong("Nettoyage long").copy(hotBlendConfirmed = true)
+        assertTrue(SafetyPolicy.checkJob(spec, null).isEmpty())
+        val b = SmartBench().ready()
+        b.c.startJob(spec).let { assertTrue(it.message, it.ok) }
+        b.step(2_000)
+        assertTrue("reste ${b.snap.remainingMs}", b.snap.remainingMs in 125_000L..Programs.LONG_CLEAN_WASH_S * 1000L)
+        b.step(35_000)
+        assertEquals("NETTOYAGE_CHAUFFE", b.snap.jobProgram)
+        b.board.temperature = 37
+        b.step(60_000)
+        assertEquals("37 °C : chauffe encore", "NETTOYAGE_CHAUFFE", b.snap.jobProgram)
+        assertEquals(105_000L, b.snap.remainingMs)
+        b.board.temperature = 45
+        b.step(3_000)
+        assertEquals("pas avant 5 s de mesure", "NETTOYAGE_CHAUFFE", b.snap.jobProgram)
+        b.step(5_000)
+        assertEquals("NETTOYAGE_V10", b.snap.jobProgram)
+        b.step(125_000)
+        assertEquals(JobState.FINISHED.name, b.snap.jobState)
+        assertEquals(0, b.last().function)
+
+        // Jamais 40 °C ni bit 5 : la chauffe s'arrête quand même après 15 min.
+        val cold = SmartBench().ready()
+        assertTrue(cold.c.startJob(spec).ok)
+        cold.step(30_000 + 14 * 60_000L)
+        assertEquals("NETTOYAGE_CHAUFFE", cold.snap.jobProgram)
+        cold.step(4 * 60_000L)
+        assertEquals(JobState.FINISHED.name, cold.snap.jobState)
+
+        // Le seuil reste celui de ce programme.
+        val other = spec.copy(phases = spec.phases.map { if (it.untilTemperature) it.copy(untilMeasuredC = 60) else it })
+        assertTrue(SafetyPolicy.checkJob(other, null).any { it.code == "program" })
+    }
+
     /** Une pause (couvercle) fait recompter la durée de mesure ; le seuil reste réservé à ce programme. */
     @Test fun kettleThresholdRestartsAfterAPauseAndIsRefusedElsewhere() {
         val b = SmartBench().ready()

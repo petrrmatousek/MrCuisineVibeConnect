@@ -708,8 +708,6 @@
   "Riz à 100 °C en remuant doucement en sens inverse.": "Reis bei 100 °C, sanftes Rühren rückwärts.",
   "Chauffe l'eau et s'arrête dès qu'elle bout, au plus tard à la fin de la durée.": "Erhitzt Wasser und stoppt, sobald es kocht, spätestens nach Ablauf der Zeit.",
   "Chauffe l'eau à 100 °C en remuant doucement.": "Erhitzt Wasser auf 100 °C bei sanftem Rühren.",
-  "Rinçage rapide du bol à l'eau : 1 min 30 à 37 °C.": "Schnelles Ausspülen der Schüssel mit Wasser: 1 min 30 bei 37 °C.",
-  "Nettoyage de l'appli d'origine : chauffe l'eau à 40 °C, puis brasse fort.": "Reinigung der Original-App: erhitzt das Wasser auf 40 °C und rührt dann kräftig.",
   "Programme du Monsieur Cuisine Smart, comme sur son appli d'origine.": "Programm des Monsieur Cuisine Smart, wie in seiner Original-App.",
   "Robot": "Roboter",
   "Changer de robot": "Roboter wechseln",
@@ -1477,5 +1475,10 @@
   "Réglage gardé : il est dans Programmes, en bas.": "Einstellung gespeichert: unten in den Programmen.",
   "Remplacer ce réglage ?": "Diese Einstellung ersetzen?",
   "Un réglage gardé s'appelle déjà « %s ».": "Eine gespeicherte Einstellung heißt bereits „%s“.",
-  "Remplacer": "Ersetzen"
+  "Remplacer": "Ersetzen",
+  "Ensuite : %s": "Danach: %s",
+  "Étapes suivantes": "Nächste Schritte",
+  "Nettoyage normal": "Normale Reinigung",
+  "+ chauffe": "+ Aufheizen",
+  "1 L d'eau chaude et une goutte de liquide vaisselle. Le nettoyage long chauffe d'abord l'eau à 40 °C.": "1 L heißes Wasser und ein Tropfen Spülmittel. Die gründliche Reinigung erwärmt das Wasser zuerst auf 40 °C."
 }

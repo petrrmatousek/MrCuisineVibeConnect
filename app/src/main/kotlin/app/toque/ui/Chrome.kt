@@ -292,7 +292,8 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         // a alors vérifié que le capteur est fiable (sens réglé). Jamais deux fois « Bol retiré ».
         val bowlVis = if (s.hasSample && a.prefs.requireBowl && !s.bowlDetected && !s.bowlRemoved) View.VISIBLE else View.GONE
         if (bowl.visibility != bowlVis) bowl.visibility = bowlVis
-        if (s.hasSample) {
+        // Seulement bol chaud : la température n'est ici qu'un avertissement (les écrans de cuisson la montrent).
+        if (s.hot) {
             if (temp.visibility != View.VISIBLE) temp.visibility = View.VISIBLE
             val tv = Ui.chipText(temp)
             Ui.setText(tv, s.bowlTempText(app.toque.core.robot.RobotProfiles.active.capabilities))
@@ -569,6 +570,7 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
             // Vapeur : la durée affichée est celle de la cuisson qui suivra, elle ne décompte pas encore ;
             // le préchauffage montre où en est le bol (idée de #156, captn3m0du74).
             JobState.RUNNING -> if (s.preheating) tr("Préchauffage · %s", s.bowlTempText(app.toque.core.robot.RobotProfiles.active.capabilities))
+                else if (cleaningHeat(s)) tr("Préchauffage · %s", s.bowlTempText(app.toque.core.robot.RobotProfiles.active.capabilities))
                 else if (s.waitingStop) tr("Changement de sens…") else if (s.phaseCount > 1) tr("En cours · phase %d/%d", s.phaseIndex + 1, s.phaseCount) else tr("En cours")
             JobState.STOPPING -> tr("Arrêt du moteur…")
             JobState.PAUSED -> when (s.pauseReason) {
@@ -589,7 +591,7 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
         if (state.currentTextColor != stCol) state.setTextColor(stCol)
         Ui.setText(time, if (st == JobState.FINISHED) "00:00" else Ui.clock(s.remainingMs))
         // Seulement quand le temps décompte vraiment : pas pendant un préchauffage, une pause ou un arrêt.
-        showEnd(if (st == JobState.RUNNING && !s.preheating && !s.waitingStop) s.remainingMs else -1L)
+        showEnd(if (st == JobState.RUNNING && !s.preheating && !cleaningHeat(s) && !s.waitingStop) s.remainingMs else -1L)
         progress.progress = if (s.totalMs > 0) s.elapsedMs.toFloat() / s.totalMs else 0f
         progress.color = if (s.jobTempLevel > 0) Ui.ACCENT else Ui.COOL
         Ui.setText(Ui.chipText(speedChip), when {
@@ -608,6 +610,9 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
         val warm = st == JobState.FINISHED && s.jobKind == "MANUAL" && s.jobTempC >= app.toque.core.recipes.KEEP_WARM_FROM_C && !a.guiding
         setButtons(running = st != JobState.PAUSED, ended = ended, turbo = false, preheating = s.preheating, warm = warm)
     }
+
+    /** Nettoyage long (Smart) : l'eau chauffe, le temps affiché (le brassage) attend. */
+    private fun cleaningHeat(s: Snapshot) = s.jobProgram == app.toque.core.protocol.SmartProgram.NETTOYAGE_CHAUFFE.name
 
     /** « fin 19:42 » : l'heure du robot plus [remainingMs] ; rien sans temps restant ou avec une horloge pas réglée. */
     private fun showEnd(remainingMs: Long) {

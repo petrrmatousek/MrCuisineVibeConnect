@@ -708,8 +708,6 @@
   "Riz à 100 °C en remuant doucement en sens inverse.": "Arròs a 100 °C remenant suaument en sentit invers.",
   "Chauffe l'eau et s'arrête dès qu'elle bout, au plus tard à la fin de la durée.": "Escalfa l'aigua i s'atura quan bull, com a molt tard al final del temps.",
   "Chauffe l'eau à 100 °C en remuant doucement.": "Escalfa l'aigua a 100 °C remenant suaument.",
-  "Rinçage rapide du bol à l'eau : 1 min 30 à 37 °C.": "Esbandida ràpida del bol amb aigua: 1 min 30 a 37 °C.",
-  "Nettoyage de l'appli d'origine : chauffe l'eau à 40 °C, puis brasse fort.": "Neteja de l'aplicació original: escalfa l'aigua a 40 °C i després remena fort.",
   "Programme du Monsieur Cuisine Smart, comme sur son appli d'origine.": "Programa del Monsieur Cuisine Smart, com a la seva aplicació original.",
   "Robot": "Robot",
   "Changer de robot": "Canvia de robot",
@@ -1477,5 +1475,10 @@
   "Réglage gardé : il est dans Programmes, en bas.": "Ajust desat: és a baix, a Programes.",
   "Remplacer ce réglage ?": "Voleu substituir aquest ajust?",
   "Un réglage gardé s'appelle déjà « %s ».": "Ja hi ha un ajust desat que es diu «%s».",
-  "Remplacer": "Substitueix"
+  "Remplacer": "Substitueix",
+  "Ensuite : %s": "Després: %s",
+  "Étapes suivantes": "Passos següents",
+  "Nettoyage normal": "Neteja normal",
+  "+ chauffe": "+ escalfament",
+  "1 L d'eau chaude et une goutte de liquide vaisselle. Le nettoyage long chauffe d'abord l'eau à 40 °C.": "1 L d'aigua calenta i una gota de rentavaixella. La neteja llarga escalfa primer l'aigua a 40 °C."
 }

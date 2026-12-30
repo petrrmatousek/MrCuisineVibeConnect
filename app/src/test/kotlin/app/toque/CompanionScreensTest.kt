@@ -452,6 +452,8 @@ class CompanionScreensTest {
         assertEquals(1f, findText(bar, "72 °C")!!.alpha)
         bar.update(hot.copy(actualTempC = 59))
         assertEquals(View.GONE, bar.hotWarning.visibility)
+        // Pas chaud : aucune température dans le bandeau.
+        assertTrue((findText(bar, "72 °C") ?: findText(bar, "59 °C"))?.let { (it.parent as View).visibility == View.GONE } ?: true)
         shotOf(bar, "11-bandeau-bol-tiede", 1024, TopBar.HEIGHT)
         bar.update(hot.copy(actualTempC = 60))
         assertEquals(View.VISIBLE, bar.hotWarning.visibility)

@@ -18,6 +18,7 @@ import app.toque.core.recipes.IngredientGroup
 import app.toque.core.recipes.Recipe
 import app.toque.core.recipes.RecipeSource
 import app.toque.core.recipes.Step
+import app.toque.core.recipes.Weigh
 import app.toque.core.machine.JobState
 import app.toque.core.recipes.ManualPresets
 import app.toque.core.recipes.StepMachine
@@ -26,6 +27,7 @@ import app.toque.core.update.Release
 import app.toque.machine.MachineService
 import app.toque.ui.MainActivity
 import app.toque.ui.Ui
+import app.toque.ui.screens.CookScreen
 import app.toque.ui.screens.ManualScreen
 import app.toque.ui.screens.ProgramsScreen
 import app.toque.ui.screens.RecipeDoneScreen
@@ -237,5 +239,61 @@ class PresetsAndKeepWarmTest {
         shot("version-modifiee")
         assertTrue(texts("Prévenir quand une version sort").isEmpty())
         assertTrue(all(decor, TextView::class.java).any { it.isShown && "Version modifiée pour ce robot" in it.text })
+    }
+
+    /** Pendant une recette : l'étape d'après sur une ligne, puis toute la suite ; l'étape en cours ne bouge pas. */
+    @Test fun nextStepsAreShownWithoutMovingTheRecipe() {
+        start()
+        val steps = listOf(
+            Step("Mettre les carottes dans le bol.", weigh = Weigh("carottes en morceaux", 500)),
+            Step("Hacher les carottes, puis racler les parois du bol avec la spatule pour ramener les morceaux vers la lame.", machine = StepMachine(seconds = 10, speed = 3)),
+            Step("Verser le bouillon.", weigh = Weigh("bouillon de légumes", 700)),
+            Step("Cuire la soupe.", machine = StepMachine(seconds = 1200, speed = 1, tempC = 100)),
+            Step("Mixer.", machine = StepMachine(seconds = 60, speed = 8)),
+            Step("Servir avec un filet de crème."),
+        )
+        activity.push(CookScreen(activity, Recipe(id = "perso-suite", title = "Soupe de carottes", servings = 4, source = RecipeSource.USER,
+            ingredients = listOf(IngredientGroup(items = listOf(Ingredient("500", "g", "carottes")))), steps = steps), 0))
+        layout()
+        shot("suite-1-pesee")
+        press(button("Suivant"))
+        if (texts("Passer").isNotEmpty()) press(button("Passer"))
+        assertTrue(texts("Ensuite : 700 g · bouillon de légumes").isNotEmpty())
+        shot("suite-2-machine")
+        press(button("Ensuite : 700 g · bouillon de légumes"))
+        assertTrue(texts("Servir avec un filet de crème.").isNotEmpty())
+        assertTrue("les étapes déjà passées n'y sont pas", texts("Mettre les carottes dans le bol.").isEmpty())
+        shot("suite-3-liste")
+        press(button("Fermer"))
+        assertTrue("même étape", texts("Ensuite : 700 g · bouillon de légumes").isNotEmpty())
+        assertFalse(app.machine.snapshot.jobActive)
+
+        press(button("Lancer"))
+        waitFor("en cours") { app.machine.snapshot.state == JobState.RUNNING }
+        shot("suite-4-en-cours")
+        app.machine.stop()
+        idle(5)
+    }
+
+    /** Smart : une seule carte de nettoyage ; le long montre son brassage, pas les 15 min de chauffe au plus. */
+    @Test fun oneCleaningCardWithThreeKinds() {
+        start()
+        activity.push(ProgramsScreen(activity, openOnCleaning = true))
+        layout()
+        assertEquals(1, texts("Nettoyage").size)
+        assertTrue(texts("Prélaver").isEmpty() && texts("Nettoyage long").isEmpty())
+        shot("nettoyage-1-normal")
+        val line = texts("Nettoyage normal").single().parent as ViewGroup
+        line.getChildAt(2).performClick()
+        layout()
+        assertEquals(1, texts("Nettoyage long").size)
+        assertEquals(1, texts("2:15").size)
+        assertEquals(1, texts("+ chauffe").size)
+        assertTrue(texts("17:15").isEmpty())
+        shot("nettoyage-2-long")
+        line.getChildAt(0).performClick()
+        line.getChildAt(0).performClick()
+        layout()
+        assertEquals(1, texts("Prélaver").size)
     }
 }
