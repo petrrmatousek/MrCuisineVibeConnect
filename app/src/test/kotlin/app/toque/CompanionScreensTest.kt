@@ -316,7 +316,7 @@ class CompanionScreensTest {
         idle(3)
         shot("41-accueil-pendant-une-cuisson")
         // Les tuiles se resserrent : titres et sous-titres tiennent en entier au-dessus de la barre.
-        for (label in listOf("Recettes", "Cuisson\nmanuelle", "Programmes", "Balance", "Favoris", "Réglages", "Peser au gramme")) {
+        for (label in listOf("Recettes", "Cuisson\nmanuelle", "Programmes", "Balance", "Favoris", "Réglages")) {
             val t = findText(activity.window.decorView, label)!!
             val box = t.parent as View
             assertTrue("« $label » rogné : ${t.bottom} > ${box.height}", t.bottom <= box.height)

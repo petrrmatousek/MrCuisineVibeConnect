@@ -143,6 +143,8 @@ class Prefs(context: Context) {
     fun resetThemeColours() { accentColor = 0 }
     /** Au démarrage, ouvrir directement la cuisson manuelle (comme l'appli d'origine). */
     var startManual: Boolean by boolPref("startManual", false)
+    /** Réglages de cuisson manuelle gardés par la personne (JSON, voir [app.toque.core.recipes.ManualPresets]). */
+    var manualPresets: String by stringPref("manualPresets", "")
     /** Après une cuisson manuelle, OK remet durée, température et vitesse à leur réglage d'ouverture. */
     var resetManualAfterCook: Boolean by boolPref("resetManualAfterCook", false)
     /** Un téléphone appairé peut lancer une cuisson manuelle (Réglages › Compagnon). */

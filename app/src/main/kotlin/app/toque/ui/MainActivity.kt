@@ -666,14 +666,14 @@ class MainActivity : Activity() {
         val v = s.view
         (v.parent as? FrameLayout)?.removeView(v)
         content.addView(v, Ui.flp())
-        topBar.setTitle(s.title, s.titleCounter, stack.size > 1)
+        topBar.setTitle(s.title, s.titleCounter, stack.size > 1, s.showsClock)
         s.onShow()
         s.onKeyboard(false)
         s.onSnapshot(snapshot)
     }
 
     fun refreshTitle() {
-        current?.let { topBar.setTitle(it.title, it.titleCounter, stack.size > 1) }
+        current?.let { topBar.setTitle(it.title, it.titleCounter, stack.size > 1, it.showsClock) }
     }
 
     override fun onBackPressed() {
@@ -1041,6 +1041,12 @@ class MainActivity : Activity() {
             }
         }
     }
+
+    /** Une recette guidée est ouverte (même sous un autre écran). */
+    val guiding: Boolean get() = stack.any { it is app.toque.ui.screens.CookScreen }
+
+    /** Garde le plat au chaud, sur un geste de la personne ([Programs.keepWarm]) : mêmes contrôles que tout programme. */
+    fun keepWarm() = startJob(Programs.keepWarm(RobotProfiles.active != RobotProfiles.MC_CONNECT, tr("Garder au chaud")))
 
     private var onStorage: ((Boolean) -> Unit)? = null
     private var onMicrophone: ((Boolean) -> Unit)? = null

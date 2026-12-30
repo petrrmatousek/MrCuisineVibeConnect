@@ -27,8 +27,9 @@ import app.toque.core.robot.Feature
 import app.toque.core.robot.RobotProfiles
 
 class HomeScreen(a: MainActivity) : Screen(a) {
-    // Pas de titre sur l'accueil : la barre du haut ne garde que l'état de la machine et l'heure.
+    // Pas de titre sur l'accueil : la barre du haut ne garde que l'état de la machine.
     override val title = ""
+    override val showsClock = true
     private lateinit var clock: TextView
     private lateinit var date: TextView
     private lateinit var greeting: TextView
@@ -165,7 +166,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         row1.addView(tile(Icon.Kind.POT, tr("Cuisson\nmanuelle"), hasSub = false) { a.push(ManualScreen(a)) }.first, tileLp(true))
         row1.addView(tile(Icon.Kind.KNEAD, tr("Programmes"), if (RobotProfiles.active.capabilities.has(Feature.YOGURT))
             tr("Pétrir, vapeur, yaourt, nettoyage") else tr("Pétrir, vapeur, rissoler, nettoyage")) { a.push(ProgramsScreen(a)) }.first, tileLp(false))
-        row2.addView(tile(Icon.Kind.SCALE, tr("Balance"), tr("Peser au gramme")) { a.push(ScaleScreen(a)) }.first, tileLp(true))
+        row2.addView(tile(Icon.Kind.SCALE, tr("Balance")) { a.push(ScaleScreen(a)) }.first, tileLp(true))
         val (t5, s5) = tile(Icon.Kind.STAR, tr("Favoris")) { a.push(RecipesScreen(a, favorites = true)) }
         favSub = s5
         row2.addView(t5, tileLp(true))

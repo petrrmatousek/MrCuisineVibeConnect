@@ -9,6 +9,7 @@ import app.toque.core.machine.MachineController
 import app.toque.core.machine.MachineEvent
 import app.toque.core.machine.MachineLoop
 import app.toque.core.machine.Programs
+import app.toque.core.machine.SafetyPolicy
 import app.toque.core.machine.Transport
 import app.toque.core.protocol.BoardCodec
 import app.toque.core.protocol.Direction
@@ -238,6 +239,47 @@ class SmartControllerTest {
         assertEquals(45, c.seconds)
         assertEquals(0, b.last().function)
         assertEquals(JobState.FINISHED.name, b.snap.jobState)
+    }
+
+    /** Les trois pâtes de l'écran Fonctions : (vitesse × 2, sens inverse) de chaque trame, dans l'ordre. */
+    @Test fun eachDoughIsSentLikeTheOriginalApp() {
+        fun steps(d: Programs.Dough): List<Pair<Int, Boolean>> {
+            val (b, active) = run(Programs.smartMalaxer(d, 120_000).copy(hotBlendConfirmed = true), 150_000)
+            assertTrue(active.all { it.function == Smart.FN_KNEAD && it.temperatureLevel == 0 })
+            assertEquals(JobState.FINISHED.name, b.snap.jobState)
+            assertEquals(0, b.last().function)
+            val out = ArrayList<Pair<Int, Boolean>>()
+            for (c in active) (c.speedHalfSteps to c.reverse).let { if (out.lastOrNull() != it) out += it }
+            return out
+        }
+        assertEquals(listOf(8 to false, 0 to false, 8 to true, 0 to false, 8 to false, 0 to true), steps(Programs.Dough.FIRM))
+        assertEquals(listOf(8 to true, 0 to true, 8 to false), steps(Programs.Dough.SOFT))
+        assertEquals(listOf(8 to false), steps(Programs.Dough.LIQUID))
+    }
+
+    @Test fun kneadingFromTheProgramsScreenWaitsThirtyMinutes() {
+        for (d in Programs.Dough.values()) {
+            val b = SmartBench().ready()
+            val spec = Programs.smartMalaxer(d, 120_000).copy(hotBlendConfirmed = true)
+            assertTrue(b.c.startJob(spec).ok)
+            b.step(150_000)
+            assertEquals(JobState.FINISHED.name, b.snap.jobState)
+            assertTrue(b.c.startJob(spec).has(app.toque.core.machine.MachineController.KNEAD_COOLDOWN))
+            // les étapes « Pétrir » des recettes n'attendent pas
+            assertFalse(b.c.startJob(Programs.knead(30_000).copy(hotBlendConfirmed = true)).has(app.toque.core.machine.MachineController.KNEAD_COOLDOWN))
+        }
+    }
+
+    @Test fun eggTimesOfTheOriginalAppFitTheProgram() {
+        val p = app.toque.core.protocol.SmartProgram.EGGS
+        for (s in Programs.EggSize.values()) {
+            val t = Programs.EggDoneness.values().map { Programs.eggSeconds(s, it) }
+            assertTrue("plus cuit, plus long", t[0] < t[1] && t[1] < t[2])
+            assertTrue(t.all { it in p.minS..p.maxS })
+        }
+        assertEquals(8 * 60, Programs.eggSeconds(Programs.EggSize.SMALL, Programs.EggDoneness.SOFT))
+        assertEquals(12 * 60, Programs.eggSeconds(Programs.EggSize.MEDIUM, Programs.EggDoneness.MEDIUM))
+        assertEquals(18 * 60, Programs.eggSeconds(Programs.EggSize.LARGE, Programs.EggDoneness.HARD))
     }
 
     @Test fun steamIsSentLikeTheOriginalApp() {
@@ -841,5 +883,75 @@ class SmartControllerTest {
         b.c.onBytes(retainedP1Reply)
         b.step(400)
         assertEquals("le minuteur de phase 2 reste figé malgré un ancien écho de phase 1", elapsedAtP2Start, b.snap.elapsedMs)
+    }
+
+    /** Chauffer l'eau : finit quand la base mesure 100 °C sans interruption, sinon à la fin de la durée. */
+    @Test fun kettleStopsAtTheBoilAndNeverLaterThanItsTime() {
+        val b = SmartBench().ready()
+        assertTrue(b.c.startJob(Programs.smartKettle(10 * 60_000L, "Eau")).ok)
+        b.board.temperature = 95
+        b.board.aboveTarget = true
+        b.step(60_000)
+        assertEquals("95 °C, même avec le bit 5 : continue", JobState.RUNNING.name, b.snap.jobState)
+        b.board.temperature = 100
+        b.step(3_000)
+        b.board.temperature = 95
+        b.step(1_000)
+        b.board.temperature = 100
+        b.step(4_000)
+        assertEquals("mesure interrompue : on recompte", JobState.RUNNING.name, b.snap.jobState)
+        b.step(6_000)
+        assertEquals(JobState.FINISHED.name, b.snap.jobState)
+        assertEquals(0, b.last().function)
+        assertEquals(0, b.last().temperatureLevel)
+
+        val slow = SmartBench().ready()
+        slow.board.temperature = 95
+        assertTrue(slow.c.startJob(Programs.smartKettle(60_000L, "Eau")).ok)
+        slow.step(65_000)
+        assertEquals("jamais 100 °C : la durée arrête tout", JobState.FINISHED.name, slow.snap.jobState)
+        assertEquals(0, slow.last().function)
+    }
+
+    /** Une pause (couvercle) fait recompter la durée de mesure ; le seuil reste réservé à ce programme. */
+    @Test fun kettleThresholdRestartsAfterAPauseAndIsRefusedElsewhere() {
+        val b = SmartBench().ready()
+        assertTrue(b.c.startJob(Programs.smartKettle(10 * 60_000L, "Eau")).ok)
+        b.step(5_000)
+        b.board.temperature = 100
+        b.step(2_000)
+        b.board.lidOpen = true
+        b.step(20_000)
+        assertEquals(JobState.PAUSED.name, b.snap.jobState)
+        assertEquals(0, b.last().function)
+
+        val rice = Programs.smartProgram(app.toque.core.protocol.SmartProgram.RICE, 20 * 60_000L, "Riz")
+        val bad = rice.copy(phases = rice.phases.map { it.copy(untilMeasuredC = 100) })
+        assertTrue(SafetyPolicy.checkJob(bad, null).any { it.code == "program" })
+        val low = Programs.smartKettle(60_000L, "Eau").let { k -> k.copy(phases = k.phases.map { it.copy(untilMeasuredC = 60) }) }
+        assertTrue(SafetyPolicy.checkJob(low, null).any { it.code == "program" })
+        assertTrue(SafetyPolicy.checkJob(Programs.smartKettle(60_000L, "Eau"), null).isEmpty())
+    }
+
+    /** Garder au chaud : 65 °C, une heure au plus, lame à l'arrêt la plupart du temps ; accepté par la sécurité. */
+    @Test fun keepWarmHoldsSixtyFiveDegreesAndEndsAfterAnHour() {
+        val spec = Programs.keepWarm(smart = true, label = "Garder au chaud")
+        assertTrue(SafetyPolicy.checkJob(spec, null).isEmpty())
+        assertEquals(60 * 60_000L, spec.totalMs)
+        val b = SmartBench().ready()
+        assertTrue(b.c.startJob(spec).ok)
+        b.step(5_000)
+        assertEquals(65, b.snap.jobTempC)
+        b.step(50 * 60_000)
+        assertEquals(JobState.RUNNING.name, b.snap.jobState)
+        assertEquals("la lame ne tourne plus", 0, b.snap.jobSpeed)
+        b.step(12 * 60_000)
+        assertEquals(JobState.FINISHED.name, b.snap.jobState)
+        assertEquals(0, b.last().function)
+        assertEquals(0, b.last().temperatureLevel)
+
+        val connect = Programs.keepWarm(smart = false, label = "Garder au chaud")
+        assertTrue(SafetyPolicy.checkJob(connect, null).isEmpty())
+        assertEquals(60 * 60_000L, connect.totalMs)
     }
 }

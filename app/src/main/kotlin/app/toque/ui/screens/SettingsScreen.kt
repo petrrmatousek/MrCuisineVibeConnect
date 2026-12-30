@@ -49,6 +49,7 @@ import app.toque.ui.Screen
 import app.toque.ui.Sounds
 import app.toque.ui.Ui
 import app.toque.ui.UpdateFlow
+import app.toque.update.CustomBuild
 import app.toque.update.Updater
 
 /**
@@ -1067,7 +1068,8 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         updBox.minimumHeight = Ui.u(52)
         p.addView(updBox, Ui.lp(t = 10, b = 8))
         line(p)
-        p.addView(toggle(tr("Prévenir quand une version sort"), a.prefs.updateAlerts) { a.prefs.updateAlerts = it }, Ui.lp(t = 8, b = 8))
+        if (!CustomBuild.of(a))
+            p.addView(toggle(tr("Prévenir quand une version sort"), a.prefs.updateAlerts) { a.prefs.updateAlerts = it }, Ui.lp(t = 8, b = 8))
         a.updates.available?.let { release = it; upd = Upd.AVAILABLE }
         renderUpdate()
     }
@@ -1580,7 +1582,9 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         val installed = tr("Version installée : %s", updater.installedVersion)
         updText.setTextColor(if (upd == Upd.ERROR) Ui.WARN else if (upd == Upd.AVAILABLE) Ui.TEXT else Ui.TEXT2)
         updText.text = when (upd) {
-            Upd.IDLE -> installed + "\n" + tr("Les nouvelles versions sont publiées sur GitHub.")
+            Upd.IDLE -> installed + "\n" + if (CustomBuild.of(a))
+                tr("Version modifiée pour ce robot. Une version officielle effacerait ses ajouts : Toque ne la propose pas de lui-même.")
+                else tr("Les nouvelles versions sont publiées sur GitHub.")
             Upd.CHECKING -> installed + "\n" + tr("Recherche sur GitHub…")
             Upd.UP_TO_DATE -> installed + "\n" + tr("Toque est à jour.")
             Upd.AVAILABLE -> installed + "\n" + tr("Nouvelle version disponible : %s", r?.version) +

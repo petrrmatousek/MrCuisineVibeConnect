@@ -29,6 +29,9 @@
         android:vmSafeMode="${vmSafeMode}"
         android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
 
+        <!-- Version modifiée (gradlew -PtoqueCustom=true), voir update/CustomBuild. -->
+        <meta-data android:name="app.toque.custom" android:value="${toqueCustom}" />
+
         <activity
             android:name=".ui.MainActivity"
             android:clearTaskOnLaunch="true"

@@ -92,7 +92,7 @@ data class Phase(
     /**
      * La phase finit dès qu'une température du bol mesurée par la base, reçue après son début,
      * atteint ce seuil (°C), au plus après [durationMs]. Null : pas de seuil. Seulement pour un
-     * [preheat] (voir [SafetyPolicy.checkJob]).
+     * [preheat] ou pour l'eau qui bout ([Programs.smartKettle]), voir [SafetyPolicy.checkJob].
      */
     val untilMeasuredC: Int? = null,
     /**
@@ -175,6 +175,18 @@ object Limits {
      * machine (90, 95, 100 °C… ; 0 sous 37 °C, voir #100) : 95 °C est le dernier palier sûr avant 100.
      */
     const val STEAM_PREHEAT_C = 95
+
+    /**
+     * Chauffer l'eau (Smart) : fin dès que la base mesure 100 °C pendant [KETTLE_BOIL_HOLD_MS]. Relevé
+     * sur un SKMS 1200 C1 (500 g d'eau, 2026-12-30) : l'eau bout quand la base annonce 90 à 95 °C,
+     * 100 °C arrive moins de 30 s après et y reste. Le bit « température atteinte » ne se lève pas.
+     */
+    const val KETTLE_BOIL_C = 100
+    const val KETTLE_BOIL_HOLD_MS = 5_000L
+
+    /** Garder au chaud : au-dessus de 60 °C (en dessous, les bactéries se multiplient), une heure au plus. */
+    const val KEEP_WARM_C = 65
+    const val KEEP_WARM_MS = 60 * 60_000L
 }
 
 /**
@@ -333,8 +345,10 @@ object SafetyPolicy {
         if (spec.phases.any { it.untilTemperature && it.setting.program?.nettoyage != true })
             v += Violation("program", tr("Programme incohérent"))
         // Préchauffage : seulement en tête d'une vapeur, au réglage de la vapeur qui suit, 10 min au
-        // plus ; un seuil de température mesurée seulement pour lui.
-        if (spec.phases.withIndex().any { (i, p) -> (p.untilMeasuredC != null && !p.preheat) || (p.preheat &&
+        // plus ; un seuil de température mesurée seulement pour lui et pour « Chauffer l'eau ».
+        val kettle = spec.kind == JobKind.PROGRAM && !spec.cyclic && spec.phases.singleOrNull()
+            ?.let { it.setting.program == SmartProgram.KETTLE && it.untilMeasuredC == Limits.KETTLE_BOIL_C } == true
+        if (spec.phases.withIndex().any { (i, p) -> (p.untilMeasuredC != null && !p.preheat && !kettle) || (p.preheat &&
                 (i != 0 || spec.kind != JobKind.STEAM || spec.cyclic || spec.phases.size < 2 || p.durationMs > Limits.MAX_MS_STEAM_PREHEAT ||
                     p.untilTemperature || p.setting != spec.phases[1].setting || spec.phases[1].preheat)) })
             v += Violation("program", tr("Programme incohérent"))
@@ -521,6 +535,15 @@ object Programs {
         return etapes(JobKind.PROGRAM, label, totalMs, false, b(), r(120_000), b(), r(120_000), b(), r(120_000), b(), r(totalMs))
     }
 
+    /**
+     * Garder au chaud après une cuisson : [Limits.KEEP_WARM_C], [Limits.KEEP_WARM_MS] au plus. Sur le Smart, la
+     * cuisson lente de l'appli d'origine à cette température (quatre brassages de 30 s, puis lame à l'arrêt) :
+     * le plat n'est pas réduit en purée. Sur le Connect, chauffe sans mélange.
+     */
+    fun keepWarm(smart: Boolean, label: String): JobSpec =
+        if (smart) smartMijoter(Limits.KEEP_WARM_MS, label, Limits.KEEP_WARM_C)
+        else manual(0, Mcc.levelAtMost(Limits.KEEP_WARM_C), CW, Limits.KEEP_WARM_MS, label = label)
+
     /** Fermenter : 5 min vitesse 1 inverse, puis repos jusqu'à la fin (40 °C). */
     fun smartFermenter(totalMs: Long, label: String, celsius: Int? = null) = etapes(JobKind.PROGRAM, label, totalMs, false,
         etape(SmartProgram.FERMENTER_BRASSE, 5 * 60_000L, celsius = celsius), etape(SmartProgram.FERMENTER_REPOS, totalMs, celsius = celsius))
@@ -571,6 +594,11 @@ object Programs {
         hotBlendConfirmed = hotBlendConfirmed,
     )
 
+    /** Smart : Chauffer l'eau, fini dès que l'eau bout ([Limits.KETTLE_BOIL_C]), au plus après [durationMs]. */
+    fun smartKettle(durationMs: Long, label: String): JobSpec = smartProgram(SmartProgram.KETTLE, durationMs, label).let { spec ->
+        spec.copy(phases = spec.phases.map { it.copy(untilMeasuredC = Limits.KETTLE_BOIL_C) })
+    }
+
     /**
      * Smart : Malaxer de l'appli d'origine, une seule trame (fonction 5, vitesse 4, sans chauffe) :
      * sens normal pour les pâtes ferme et liquide, sens inverse pour la pâte molle (captures 08,
@@ -583,6 +611,47 @@ object Programs {
         totalMs = durationMs,
         cyclic = false,
     )
+
+    /** Pâtes du Malaxer de l'appli d'origine du Smart (écran Fonctions). */
+    enum class Dough(private val key: String) {
+        FIRM(trKey("Pâte ferme")), SOFT(trKey("Pâte molle")), LIQUID(trKey("Pâte liquide"));
+
+        val label: String get() = tr(key)
+    }
+
+    /**
+     * Smart : Malaxer de l'écran Fonctions pour [dough], avec les trames capturées de l'appli
+     * d'origine, et son attente de 30 min avant le pétrissage suivant ([JobSpec.cooldown]).
+     */
+    fun smartMalaxer(dough: Dough, durationMs: Long): JobSpec = when (dough) {
+        Dough.FIRM -> smartMalaxerFerme(durationMs)
+        Dough.SOFT -> smartMalaxerMolle(durationMs)
+        Dough.LIQUID -> smartKnead(reverse = false, durationMs = durationMs)
+    }.copy(cooldown = true)
+
+    /** Taille des œufs, comme dans l'appli d'origine du Smart. */
+    enum class EggSize(private val key: String) {
+        SMALL(trKey("Petits")), MEDIUM(trKey("Moyens")), LARGE(trKey("Gros"));
+
+        val label: String get() = tr(key)
+    }
+
+    /** Cuisson des œufs, comme dans l'appli d'origine du Smart. */
+    enum class EggDoneness(private val key: String) {
+        SOFT(trKey("À la coque")), MEDIUM(trKey("Mollets")), HARD(trKey("Durs"));
+
+        val label: String get() = tr(key)
+    }
+
+    /**
+     * Durée de « Cuire des œufs » en secondes, table de l'appli d'origine du Smart (2.22.0.1) : 500 g
+     * d'eau froide, 6 œufs froids au plus. Seule la durée change ; la trame reste [SmartProgram.EGGS].
+     */
+    fun eggSeconds(size: EggSize, doneness: EggDoneness): Int = 60 * when (size) {
+        EggSize.SMALL -> intArrayOf(8, 9, 15)
+        EggSize.MEDIUM -> intArrayOf(10, 12, 18)
+        EggSize.LARGE -> intArrayOf(11, 13, 18)
+    }[doneness.ordinal]
 
     /**
      * Monsieur Cuisine Smart : pétrin, vapeur et rissolage tels que l'appli d'origine les envoie

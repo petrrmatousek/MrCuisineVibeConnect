@@ -3,6 +3,7 @@ package app.toque.ui.screens
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.toque.core.i18n.tr
@@ -13,6 +14,7 @@ import app.toque.core.machine.Limits
 import app.toque.core.machine.Programs
 import app.toque.core.machine.Snapshot
 import app.toque.core.protocol.SmartProgram
+import app.toque.core.recipes.ManualPresets
 import app.toque.core.robot.Feature
 import app.toque.core.robot.RobotProfiles
 import app.toque.ui.HoldButton
@@ -34,6 +36,8 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
         var seconds: Int, val min: Int, val max: Int, val step: Int,
         /** Température réglable (programmes du Smart à température exacte) : valeur, bornes ; 0 sinon. */
         var celsius: Int = 0, val minC: Int = 0, val maxC: Int = 0,
+        /** Choix de la carte (pâte, taille et cuisson des œufs) ; [onChoice] peut régler la durée. */
+        val choices: List<Choice> = emptyList(), val onChoice: (Prog) -> Unit = {},
         val make: (Long, Int) -> JobSpec,
     ) {
         lateinit var value: TextView
@@ -45,15 +49,33 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
         lateinit var plusIcon: Icon
     }
 
+    /** Un choix parmi quelques valeurs, réglé par − / + comme la température. */
+    private class Choice(val labels: List<String>, var index: Int = 0) {
+        var view: TextView? = null
+    }
+
     private fun smart(f: Feature, icon: Icon.Kind, text: String, p: SmartProgram, default: Int, step: Int,
+                      choices: List<Choice> = emptyList(), onChoice: (Prog) -> Unit = {},
                       make: (Long, Int) -> JobSpec = { ms, c -> Programs.smartProgram(p, ms, f.label, celsius = c.takeIf { it > 0 }) }) =
         Prog(f, icon, f.label, text, default, p.minS, p.maxS, step,
-            celsius = if (p.minCelsius < p.maxCelsius) p.celsius else 0, minC = p.minCelsius, maxC = p.maxCelsius, make = make)
+            celsius = if (p.minCelsius < p.maxCelsius) p.celsius else 0, minC = p.minCelsius, maxC = p.maxCelsius,
+            choices = choices, onChoice = onChoice, make = make)
+
+    private val isSmart = RobotProfiles.active != RobotProfiles.MC_CONNECT
+    private val dough = Choice(Programs.Dough.values().map { it.label })
+    private val eggSize = Choice(Programs.EggSize.values().map { it.label })
+    private val eggDoneness = Choice(Programs.EggDoneness.values().map { it.label })
 
     private val all = listOf(
-        Prog(Feature.KNEAD, Icon.Kind.KNEAD, JobKind.KNEAD.label, tr("Pâtes à pain, pizza, brioche. Alterne sens inverse et normal à vitesse 4."),
+        // Smart : les trois pâtes de l'appli d'origine, 2 min (sa durée conseillée).
+        if (isSmart) Prog(Feature.KNEAD, Icon.Kind.KNEAD, JobKind.KNEAD.label,
+            tr("Ferme : pain, pâtes. Molle : pâte levée, brioche. Liquide : crêpes. 1 kg de farine au plus."),
+            120, 30, 120, 5, choices = listOf(dough)) { ms, _ -> Programs.smartMalaxer(Programs.Dough.values()[dough.index], ms) }
+        else Prog(Feature.KNEAD, Icon.Kind.KNEAD, JobKind.KNEAD.label, tr("Pâtes à pain, pizza, brioche. Alterne sens inverse et normal à vitesse 4."),
             45, 30, 120, 5) { ms, _ -> Programs.knead(ms) },
-        Prog(Feature.STEAM, Icon.Kind.STEAM, JobKind.STEAM.label, tr("Mettez au moins 500 g d'eau dans le bol. 120 °C, la lame reste immobile."),
+        Prog(Feature.STEAM, Icon.Kind.STEAM, JobKind.STEAM.label,
+            if (isSmart) tr("Eau : 1 L avec les plateaux vapeur, 500 g avec le panier, et 150 g de plus par 10 min ajoutées.")
+            else tr("Mettez au moins 500 g d'eau dans le bol. 120 °C, la lame reste immobile."),
             1200, 300, 3600, 60) { ms, _ -> Programs.steam(ms) },
         Prog(Feature.TOAST, Icon.Kind.FLAME, JobKind.TOAST.label, tr("Dorer oignons, lardons, viandes à 130 °C, avec un brassage doux en sens inverse."),
             420, 180, 840, 30) { ms, _ -> Programs.toast(ms) },
@@ -65,14 +87,21 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
         // Programmes du Monsieur Cuisine Smart, avec les trames de son appli d'origine.
         smart(Feature.MIXER, Icon.Kind.SPEED, tr("Purées, soupes mixées, compotes. Vitesse 8, sans chauffe."), SmartProgram.MIXER, 30, 10),
         smart(Feature.SMOOTHIE, Icon.Kind.DROP, tr("Fruits et glace pilée. Vitesse 10, sans chauffe."), SmartProgram.SMOOTHIE, 60, 10),
-        smart(Feature.EGGS, Icon.Kind.TIMER, tr("Œufs dans le panier vapeur, eau dans le bol. La durée fait la cuisson."), SmartProgram.EGGS, 8 * 60, 60),
+        if (isSmart) smart(Feature.EGGS, Icon.Kind.TIMER, tr("500 g d'eau froide, 6 œufs froids au plus dans le panier. Refroidissez-les ensuite à l'eau."),
+            SmartProgram.EGGS, 8 * 60, 60, choices = listOf(eggSize, eggDoneness), onChoice = { p ->
+                p.seconds = Programs.eggSeconds(Programs.EggSize.values()[eggSize.index], Programs.EggDoneness.values()[eggDoneness.index])
+            })
+        else smart(Feature.EGGS, Icon.Kind.TIMER, tr("Œufs dans le panier vapeur, eau dans le bol. La durée fait la cuisson."), SmartProgram.EGGS, 8 * 60, 60),
         smart(Feature.SOUS_VIDE, Icon.Kind.THERMO, tr("Bain d'eau à température précise, sachets fermés. Brassage doux."), SmartProgram.SOUS_VIDE, 3600, 15 * 60),
         smart(Feature.SLOW_COOK, Icon.Kind.POT, tr("Cuisson lente : brasse 30 s toutes les 2 min 30 pendant 10 min, puis sans remuer."),
             SmartProgram.MIJOTER_BRASSE, 2 * 3600, 15 * 60) { ms, c -> Programs.smartMijoter(ms, Feature.SLOW_COOK.label, c.takeIf { it > 0 }) },
         smart(Feature.FERMENT, Icon.Kind.TIMER, tr("Yaourts, pâtes levées : brasse 5 min, puis garde la température."),
             SmartProgram.FERMENTER_BRASSE, 8 * 3600, 30 * 60) { ms, c -> Programs.smartFermenter(ms, Feature.FERMENT.label, c.takeIf { it > 0 }) },
-        smart(Feature.RICE, Icon.Kind.POT, tr("Riz à 100 °C en remuant doucement en sens inverse."), SmartProgram.RICE, 30 * 60, 60),
-        smart(Feature.KETTLE, Icon.Kind.THERMO, tr("Chauffe l'eau à 100 °C en remuant doucement."), SmartProgram.KETTLE, 10 * 60, 60),
+        smart(Feature.RICE, Icon.Kind.POT, if (isSmart) tr("200 g de riz étuvé dans le panier, 1,5 L d'eau froide versée dessus, une pincée de sel.")
+            else tr("Riz à 100 °C en remuant doucement en sens inverse."), SmartProgram.RICE, 30 * 60, 60),
+        if (isSmart) smart(Feature.KETTLE, Icon.Kind.THERMO, tr("Chauffe l'eau et s'arrête dès qu'elle bout, au plus tard à la fin de la durée."),
+            SmartProgram.KETTLE, 10 * 60, 60) { ms, _ -> Programs.smartKettle(ms, Feature.KETTLE.label) }
+        else smart(Feature.KETTLE, Icon.Kind.THERMO, tr("Chauffe l'eau à 100 °C en remuant doucement."), SmartProgram.KETTLE, 10 * 60, 60),
         Prog(Feature.PREWASH, Icon.Kind.DROP, Feature.PREWASH.label, tr("Rinçage rapide du bol à l'eau : 1 min 30 à 37 °C."),
             90, 90, 90, 1) { _, _ -> Programs.smartPrelavage(Feature.PREWASH.label) },
         Prog(Feature.LONG_CLEAN, Icon.Kind.DROP, Feature.LONG_CLEAN.label, tr("Nettoyage de l'appli d'origine : chauffe l'eau à 40 °C, puis brasse fort."),
@@ -118,6 +147,7 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
     private var editing = false
     private var lastStartMs = 0L
     private lateinit var turbo: HoldButton
+    private lateinit var presetArea: FrameLayout
 
     companion object {
         /** Programmes de l'écran, dans son ordre, pour le robot choisi (Réglages › Cuisson). */
@@ -220,6 +250,16 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
                     .apply { setPadding(0, 0, 0, 0) }, Ui.lp(Ui.u(48), Ui.WRAP))
                 card.addView(t, Ui.lp(t = 8))
             }
+            for (ch in p.choices) {
+                val line = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
+                line.addView(Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.MINUS, height = 48) { selected = i; focusedIndex = i; choose(p, ch, -1) }
+                    .apply { setPadding(0, 0, 0, 0) }, Ui.lp(Ui.u(48), Ui.WRAP))
+                ch.view = Ui.fitText(c, 19f, 12f, Ui.TEXT).apply { gravity = Gravity.CENTER }
+                line.addView(ch.view, LinearLayout.LayoutParams(0, Ui.u(40), 1f))
+                line.addView(Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.PLUS, height = 48) { selected = i; focusedIndex = i; choose(p, ch, 1) }
+                    .apply { setPadding(0, 0, 0, 0) }, Ui.lp(Ui.u(48), Ui.WRAP))
+                card.addView(line, Ui.lp(t = 8))
+            }
             p.start = Ui.button(c, tr("Démarrer"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 66) {
                 selected = i
                 a.startJob(buildSpec(p))
@@ -251,8 +291,8 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
         }
 
         val bottom = Ui.horizontal(c)
-        bottom.addView(Ui.text(c, tr("Turbo : impulsions à vitesse maximale, sans chauffe, 3 s maximum par appui."), 17f, Ui.TEXT2),
-            LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        presetArea = FrameLayout(c)
+        bottom.addView(presetArea, LinearLayout.LayoutParams(0, Ui.u(64), 1f).apply { rightMargin = Ui.u(16) })
         turbo = HoldButton(c, tr("Maintenir pour Turbo"), onDown = {
             a.turboDown(app.toque.core.machine.Accessory.BLADE)
         }, onUp = { a.machine.turboUp() })
@@ -260,6 +300,40 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
         root.addView(bottom, Ui.lp(t = 16))
         refresh()
         return root
+    }
+
+    /** Retour de la cuisson manuelle : un réglage a pu être gardé, renommé ou supprimé. */
+    override fun onShow() {
+        renderPresets()
+    }
+
+    /** Les réglages gardés de la cuisson manuelle ; l'aide du Turbo tant qu'il n'y en a pas. */
+    private fun renderPresets() {
+        presetArea.removeAllViews()
+        val presets = ManualPresets.decode(a.prefs.manualPresets)
+        if (presets.isEmpty()) {
+            presetArea.addView(Ui.text(c, tr("Turbo : impulsions à vitesse maximale, sans chauffe, 3 s maximum par appui."), 17f, Ui.TEXT2),
+                Ui.flp(Ui.MATCH, Ui.WRAP, Gravity.CENTER_VERTICAL))
+            return
+        }
+        val row = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
+        for (p in presets) {
+            val b = Ui.vertical(c, Gravity.CENTER_VERTICAL)
+            b.setPadding(Ui.u(18), 0, Ui.u(18), 0)
+            b.background = Ui.pressable(Ui.round(Ui.SURFACE2, 20f, Ui.STROKE, 1f), 20f)
+            b.addView(Ui.text(c, p.name, 18f, Ui.TEXT, Ui.MEDIUM).apply { setSingleLine() })
+            b.addView(Ui.text(c, p.machine.summary, 14f, Ui.TEXT2).apply { setSingleLine() })
+            b.contentDescription = p.name
+            b.isClickable = true
+            // Ouvre la cuisson manuelle réglée ainsi : elle ne part que par « Démarrer ».
+            b.setOnClickListener { a.push(ManualScreen(a, p.machine, presetName = p.name)) }
+            row.addView(b, LinearLayout.LayoutParams(Ui.WRAP, Ui.u(64)).apply { rightMargin = Ui.u(10) })
+        }
+        presetArea.addView(HorizontalScrollView(c).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(row)
+        }, Ui.flp())
     }
 
     private fun rinseRecipe(): String? =
@@ -284,6 +358,12 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
         refresh()
     }
 
+    private fun choose(p: Prog, ch: Choice, dir: Int) {
+        ch.index = (ch.index + dir).coerceIn(0, ch.labels.lastIndex)
+        p.onChoice(p)
+        refresh()
+    }
+
     private fun buildSpec(p: Prog): JobSpec {
         val raw = p.make(p.seconds * 1000L, p.celsius)
         return if (isConnect) ConnectPrograms.forConnect(raw) else raw
@@ -300,6 +380,7 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
             }
             p.unit.text = if (s < 60) "s" else if (s >= 3600) "h" else "min"
             p.temp?.text = "${p.celsius} °C"
+            for (ch in p.choices) ch.view?.text = ch.labels[ch.index]
             val isFocused = (i == focusedIndex)
             val isSelected = (i == selected)
             val isEditing = isSelected && editing

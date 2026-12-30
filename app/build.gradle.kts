@@ -44,6 +44,9 @@ android {
         // APK du Monsieur Cuisine Smart (gradlew -PtoqueSmart=true) : le JIT d'Android 8.1 de sa tablette
         // compile mal certaines expressions Kotlin (portages Flav974 et Camybrith) ; le mode sûr le
         // contourne mais ralentit toute l'appli. Jamais dans l'APK du Connect.
+        // Version modifiée pour un robot (gradlew -PtoqueCustom=true) : Toque ne propose plus de lui-même les
+        // versions officielles, qui effaceraient ses ajouts.
+        manifestPlaceholders["toqueCustom"] = (project.findProperty("toqueCustom") == "true").toString()
         manifestPlaceholders["vmSafeMode"] = (project.findProperty("toqueSmart") == "true").toString()
     }
 

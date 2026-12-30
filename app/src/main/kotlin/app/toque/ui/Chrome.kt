@@ -27,6 +27,8 @@ import app.toque.core.machine.Snapshot
 abstract class Screen(val a: MainActivity) {
     abstract val title: String
     open val titleCounter: String? get() = null
+    /** L'écran montre lui-même l'heure (accueil) : la barre du haut ne la répète pas. */
+    open val showsClock: Boolean get() = false
     val view: View by lazy { build() }
     val c: Context get() = a
 
@@ -100,6 +102,7 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
     }
     private val hideKeyboardLabel = Ui.chipText(hideKeyboard)
     private var keyboardOpen = false
+    private var clockOnScreen = false
     private var barCrowded = false
     private var linkAlert = false
     private val home = Icon(a, Icon.Kind.HOME, Ui.TEXT)
@@ -240,7 +243,9 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         timerCount.visibility = if (running.size > 1) View.VISIBLE else View.GONE
     }
 
-    fun setTitle(t: String, counter: String? = null, canGoBack: Boolean) {
+    fun setTitle(t: String, counter: String? = null, canGoBack: Boolean, screenShowsClock: Boolean = false) {
+        clockOnScreen = screenShowsClock
+        refreshKeyboardBar()
         titleView.text = t
         if (!counter.isNullOrBlank()) {
             counterView.text = counter
@@ -262,7 +267,7 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
 
     private fun refreshKeyboardBar() {
         hideKeyboard.visibility = if (keyboardOpen) View.VISIBLE else View.GONE
-        clock.visibility = if (keyboardOpen) View.GONE else View.VISIBLE
+        clock.visibility = if (keyboardOpen || clockOnScreen) View.GONE else View.VISIBLE
         link.visibility = if (!keyboardOpen || linkAlert) View.VISIBLE else View.GONE
         if (!keyboardOpen) return
         // Plusieurs alertes ouvertes en même temps : la pastille garde sa seule icône pour ne jamais pousser Accueil hors de 1024 px.
@@ -448,6 +453,8 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
     private val skipBtn: LinearLayout
     private val stopBtn: LinearLayout
     private val okBtn: LinearLayout
+    /** Fin d'une cuisson manuelle chaude : garder le plat au chaud. */
+    private val warmBtn: LinearLayout
     private val faultText = Ui.text(a, "", 19f, Ui.TEXT, Ui.MEDIUM)
     private var last: Snapshot? = null
     /** Fin de l'appui Turbo en cours (horloge [SystemClock.uptimeMillis]), 0 hors Turbo. */
@@ -489,6 +496,8 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
             a.machine.stop()
         }
         okBtn = Ui.button(a, "OK", Ui.Style.SECONDARY, Icon.Kind.CHECK, height = BUTTON) { a.machine.clearFinished() }
+        warmBtn = Ui.button(a, tr("Garder au chaud"), Ui.Style.SECONDARY, Icon.Kind.THERMO, height = BUTTON, textSize = 18f) { a.keepWarm() }
+        warmBtn.visibility = View.GONE
         skipBtn = Ui.button(a, tr("Passer le préchauffage"), Ui.Style.SECONDARY, Icon.Kind.CHEVRON, height = BUTTON, textSize = 18f) {
             a.machine.skipPreheat { a.refusal(it) }
         }
@@ -496,6 +505,7 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
         jobRow.addView(skipBtn, Ui.lp(Ui.WRAP, Ui.WRAP, l = 6))
         jobRow.addView(pauseBtn, Ui.lp(Ui.u(84), Ui.WRAP, l = 6))
         jobRow.addView(stopBtn, Ui.lp(Ui.u(84), Ui.WRAP, l = 10))
+        jobRow.addView(warmBtn, Ui.lp(Ui.WRAP, Ui.WRAP, l = 6))
         jobRow.addView(okBtn, Ui.lp(Ui.WRAP, Ui.WRAP, l = 10))
         addView(jobRow, Ui.flp(Ui.MATCH, Ui.WRAP))
         // Alerte : la même carte, en rouge sombre ; en rouge pâle sur le thème clair, où le texte est foncé.
@@ -594,7 +604,9 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
         val dirVis = if (s.jobReverse && s.jobKind == "MANUAL") View.VISIBLE else View.GONE
         if (dirChip.visibility != dirVis) dirChip.visibility = dirVis
         val ended = st == JobState.FINISHED || st == JobState.ABORTED
-        setButtons(running = st != JobState.PAUSED, ended = ended, turbo = false, preheating = s.preheating)
+        // Pas pendant une recette guidée : la suite est à l'écran, et sa fin propose de garder au chaud.
+        val warm = st == JobState.FINISHED && s.jobKind == "MANUAL" && s.jobTempC >= app.toque.core.recipes.KEEP_WARM_FROM_C && !a.guiding
+        setButtons(running = st != JobState.PAUSED, ended = ended, turbo = false, preheating = s.preheating, warm = warm)
     }
 
     /** « fin 19:42 » : l'heure du robot plus [remainingMs] ; rien sans temps restant ou avec une horloge pas réglée. */
@@ -636,7 +648,8 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
         super.onDetachedFromWindow()
     }
 
-    private fun setButtons(running: Boolean, ended: Boolean, turbo: Boolean, preheating: Boolean) {
+    private fun setButtons(running: Boolean, ended: Boolean, turbo: Boolean, preheating: Boolean, warm: Boolean = false) {
+        warmBtn.visibility = if (warm) View.VISIBLE else View.GONE
         val skipVis = if (preheating && !ended && !turbo) View.VISIBLE else View.GONE
         if (skipBtn.visibility != skipVis) skipBtn.visibility = skipVis
         pauseBtn.visibility = if (ended || turbo) View.GONE else View.VISIBLE
@@ -645,8 +658,8 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
         stopBtn.visibility = if (ended) View.GONE else View.VISIBLE
         okBtn.visibility = if (ended) View.VISIBLE else View.GONE
         (pauseBtn.getChildAt(0) as Icon).set(if (running) Icon.Kind.PAUSE else Icon.Kind.PLAY)
-        // Préchauffage : le bouton « Passer » prend la place des pastilles.
-        chips.visibility = if (turbo || preheating) View.GONE else View.VISIBLE
+        // Le bouton « Passer » (préchauffage) ou « Garder au chaud » (fin) prend la place des pastilles.
+        chips.visibility = if (turbo || preheating || warm) View.GONE else View.VISIBLE
     }
 
     companion object {

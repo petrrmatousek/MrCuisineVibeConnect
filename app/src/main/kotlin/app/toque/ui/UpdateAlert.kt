@@ -7,6 +7,7 @@ import android.widget.LinearLayout
 import app.toque.core.i18n.tr
 import app.toque.core.update.Release
 import app.toque.ui.screens.CookScreen
+import app.toque.update.CustomBuild
 import app.toque.update.Updater
 
 /**
@@ -54,7 +55,7 @@ class UpdateAlert(private val a: MainActivity) {
     private val wakeCheck = Runnable { check() }
 
     private fun check() {
-        if (!a.prefs.updateAlerts) return
+        if (!a.prefs.updateAlerts || CustomBuild.of(a)) return
         available?.let { offer(it); return }
         val now = System.currentTimeMillis()
         if (checking) return
@@ -87,7 +88,7 @@ class UpdateAlert(private val a: MainActivity) {
 
     /** Version vue dans les réglages : la tuile et l'alerte la connaissent aussi. */
     fun known(r: Release, newer: Boolean) {
-        if (newer) { available = r; onChange?.invoke() }
+        if (newer && !CustomBuild.of(a)) { available = r; onChange?.invoke() }
         else if (available != null) { available = null; onChange?.invoke() }
     }
 
@@ -133,10 +134,11 @@ object UpdateFlow {
         val n = notes(r)
         a.confirm(
             tr("Version %s disponible", r.version),
-            (if (n.isEmpty()) "" else n + "\n\n") +
+            (if (CustomBuild.of(a)) tr("Attention : cette version officielle remplacera la version modifiée de ce robot, et ses ajouts disparaîtront.") + "\n\n" else "") +
+                (if (n.isEmpty()) "" else n + "\n\n") +
                 tr("Toque va la télécharger depuis GitHub, l'installer puis redémarrer (environ une minute). " +
                     "Le moteur reste arrêté pendant l'opération."),
-            tr("Installer"), tr("Plus tard"), icon = Icon.Kind.BELL,
+            tr("Installer"), tr("Plus tard"), danger = CustomBuild.of(a), icon = Icon.Kind.BELL,
         ) { install(a, r, onFailed) }
     }
 

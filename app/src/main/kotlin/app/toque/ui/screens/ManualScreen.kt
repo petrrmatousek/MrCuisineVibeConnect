@@ -3,8 +3,14 @@ package app.toque.ui.screens
 import app.toque.core.robot.Feature
 import app.toque.core.robot.RobotProfiles
 import android.os.SystemClock
+import android.text.InputFilter
+import android.text.InputType
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.toque.core.i18n.tr
@@ -17,6 +23,9 @@ import app.toque.core.machine.ManualLimits
 import app.toque.core.machine.ManualSettings
 import app.toque.core.machine.SafetyPolicy
 import app.toque.core.machine.Snapshot
+import app.toque.core.recipes.ManualPreset
+import app.toque.core.recipes.ManualPresets
+import app.toque.core.recipes.StepSettings
 import app.toque.ui.HoldButton
 import app.toque.ui.Icon
 import app.toque.ui.MainActivity
@@ -37,13 +46,16 @@ import app.toque.ui.ValueKeypad
  *
  * Avec [onPick], sert à choisir le réglage d'une étape de recette perso : mêmes cartes et mêmes
  * limites de sécurité, mais rien ne démarre ; « Utiliser ce réglage » le renvoie.
+ *
+ * L'étoile garde le réglage sous un nom ([ManualPresets]) ; [presetName] : le réglage gardé d'où vient [preset].
  */
 class ManualScreen(
     a: MainActivity,
     preset: app.toque.core.recipes.StepMachine? = null,
+    private var presetName: String? = null,
     private val onPick: ((app.toque.core.recipes.StepMachine) -> Unit)? = null,
 ) : Screen(a) {
-    override val title = if (onPick != null) tr("Réglage de l'étape") else JobKind.MANUAL.label
+    override val title get() = if (onPick != null) tr("Réglage de l'étape") else presetName ?: JobKind.MANUAL.label
 
     /** Températures du robot choisi (le Smart a 40 °C en plus) ; chauffe sans mélange seulement s'il la sait faire. */
     private val caps = RobotProfiles.active.capabilities
@@ -75,6 +87,7 @@ class ManualScreen(
     private lateinit var ring: TempRing
     private lateinit var weight: TextView
     private lateinit var startBtn: LinearLayout
+    private lateinit var star: Icon
     private lateinit var hint: TextView
     private lateinit var turbo: HoldButton
     private var live = false
@@ -141,7 +154,17 @@ class ManualScreen(
         hint = Ui.text(c, "", 16f, Ui.WARN).apply { gravity = Gravity.CENTER }
         right.addView(hint, Ui.lp(Ui.MATCH, Ui.WRAP, t = 8))
         val balanceBtn = Ui.button(c, tr("Balance"), Ui.Style.SECONDARY, Icon.Kind.SCALE, height = 64, textSize = 18f) { a.push(ScaleScreen(a)) }
-        right.addView(balanceBtn, Ui.lp(Ui.MATCH, Ui.WRAP, t = 8))
+        val tools = Ui.horizontal(c)
+        tools.addView(balanceBtn, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        star = Icon(c, if (presetName == null) Icon.Kind.STAR else Icon.Kind.STAR_FILLED, if (presetName == null) Ui.TEXT else Ui.ACCENT)
+        if (onPick == null) tools.addView(FrameLayout(c).apply {
+            addView(star, Ui.flp(Ui.u(28), Ui.u(28), Gravity.CENTER))
+            background = Ui.pressable(Ui.round(Ui.SURFACE3, 20f), 20f)
+            contentDescription = tr("Garder ce réglage")
+            isClickable = true
+            setOnClickListener { keepPreset() }
+        }, LinearLayout.LayoutParams(Ui.u(64), Ui.u(64)).apply { leftMargin = Ui.u(8) })
+        right.addView(tools, Ui.lp(Ui.MATCH, Ui.WRAP, t = 8))
         startBtn = if (onPick != null) Ui.button(c, tr("Utiliser ce réglage"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 80, textSize = 22f) { start() }
         else Ui.button(c, tr("Démarrer"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 80, textSize = 24f) { start() }
         right.addView(startBtn, Ui.lp(Ui.MATCH, Ui.WRAP, t = 12))
@@ -210,6 +233,74 @@ class ManualScreen(
         set = e.settings
         for (m in e.messages) a.toast(m)
         refresh()
+    }
+
+    // ------------------------------------------------------------------ réglages gardés
+
+    /** Le réglage affiché, avec sa durée entière (pendant une cuisson, la carte Durée montre le temps restant). */
+    private fun shownPreset() = StepSettings.manualPicked(if (following) set.copy(seconds = configuredSeconds) else set)
+
+    /** Nom du réglage à garder ; sur un réglage déjà gardé, le remplace, le renomme ou le supprime. */
+    private fun keepPreset() {
+        val machine = shownPreset()
+        val opened = presetName
+        val input = EditText(a).apply {
+            setText(opened.orEmpty())
+            setSelection(text.length)
+            hint = tr("Nom, par exemple : Porridge")
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.uf(21f))
+            setTextColor(Ui.TEXT)
+            setHintTextColor(Ui.TEXT3)
+            background = Ui.round(Ui.SURFACE, 16f, Ui.STROKE, 1f)
+            setPadding(Ui.u(16), Ui.u(12), Ui.u(16), Ui.u(12))
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_DONE
+            filters = arrayOf(InputFilter.LengthFilter(ManualPresets.MAX_NAME))
+            contentDescription = tr("Nom du réglage")
+        }
+        fun save() {
+            val name = ManualPresets.cleanName(input.text.toString())
+            if (name.isEmpty()) { a.toast(tr("Donnez un nom à ce réglage."), Ui.WARN); return }
+            val all = ManualPresets.decode(a.prefs.manualPresets)
+            fun store() {
+                val next = ManualPresets.with(all, ManualPreset(name, machine), opened)
+                if (next == null) { a.toast(tr("%d réglages au plus : supprimez-en un d'abord.", ManualPresets.MAX), Ui.WARN); return }
+                a.prefs.manualPresets = ManualPresets.encode(next)
+                a.closeOverlay()
+                showPreset(name)
+                a.toast(tr("Réglage gardé : il est dans Programmes, en bas."))
+            }
+            // Un autre réglage porte déjà ce nom : jamais remplacé sans le demander.
+            if (!name.equals(opened, ignoreCase = true) && ManualPresets.find(all, name) != null)
+                a.confirm(tr("Remplacer ce réglage ?"), tr("Un réglage gardé s'appelle déjà « %s ».", name), tr("Remplacer")) { store() }
+            else store()
+        }
+        input.setOnEditorActionListener { _, action, _ ->
+            if (action == EditorInfo.IME_ACTION_DONE) { save(); true } else false
+        }
+        val row = Ui.horizontal(a, Gravity.CENTER_VERTICAL)
+        if (opened != null) row.addView(Ui.button(a, tr("Supprimer"), Ui.Style.GHOST, Icon.Kind.TRASH, height = 50, textSize = 17f) {
+            a.prefs.manualPresets = ManualPresets.encode(ManualPresets.without(ManualPresets.decode(a.prefs.manualPresets), opened))
+            a.closeOverlay()
+            showPreset(null)
+        })
+        row.addView(Ui.spacer(a, weight = 1f), LinearLayout.LayoutParams(0, 1, 1f))
+        row.addView(Ui.button(a, tr("Annuler"), Ui.Style.GHOST, height = 50, textSize = 17f) { a.closeOverlay() })
+        row.addView(Ui.spacer(a, w = 12))
+        row.addView(Ui.button(a, tr("Enregistrer"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 50, textSize = 17f) { save() })
+        Ui.showInputOverlay(a, tr("Garder ce réglage"), input) {
+            addView(Ui.text(a, machine.summary, 18f, Ui.TEXT2), Ui.lp(t = 4))
+            addView(input, Ui.lp(t = 8, b = 10))
+            addView(row)
+        }
+    }
+
+    private fun showPreset(name: String?) {
+        presetName = name
+        star.kind = if (name == null) Icon.Kind.STAR else Icon.Kind.STAR_FILLED
+        star.color = if (name == null) Ui.TEXT else Ui.ACCENT
+        a.refreshTitle()
     }
 
     private fun spec(hot: Boolean = false) = set.spec(hot)

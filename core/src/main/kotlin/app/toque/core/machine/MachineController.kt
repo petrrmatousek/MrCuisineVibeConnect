@@ -254,6 +254,8 @@ class MachineController(
         var timerS = 0
         /** Numéro du dernier échantillon reçu au début de la phase courante. */
         var phaseSeq = 0L
+        /** Chauffer l'eau : depuis quand la base mesure sans interruption [Limits.KETTLE_BOIL_C]. */
+        var boilSinceMs: Long? = null
         /** Fin de travail déjà prise en compte (attente entre deux pétrissages). */
         var endNoted = false
         /** Sens de la dernière phase où la lame tournait (changement de sens à travers un repos). */
@@ -886,6 +888,7 @@ class MachineController(
     /** Minuterie de la phase qui commence (temps restant ou valeur fixe), et premier échantillon attendu. */
     private fun startPhaseTimer(j: ActiveJob, now: Long) {
         j.phaseSeq = seq
+        j.boilSinceMs = null
         j.phase.setting.let { if (!it.isRest && it.speed > 0) j.lastMovingDir = it.direction }
         j.timerS = when (val t = j.phase.timer) {
             PhaseTimer.Total -> ((j.spec.totalMs + 999) / 1000).toInt()
@@ -906,14 +909,28 @@ class MachineController(
      *  - préchauffe du nettoyage long (Smart) : la carte a levé le bit 5 (« température atteinte »)
      *    pour la trame de cette phase (même niveau de température) ;
      *  - préchauffage de la vapeur (Connect) : la température mesurée atteint [Phase.untilMeasuredC]
-     *    (le bit 5 n'y sert à rien : l'eau qui bout n'atteint jamais les 120 °C demandés).
+     *    (le bit 5 n'y sert à rien : l'eau qui bout n'atteint jamais les 120 °C demandés) ;
+     *  - Chauffer l'eau (Smart) : la base chauffe et mesure [Phase.untilMeasuredC] sans interruption
+     *    pendant [Limits.KETTLE_BOIL_HOLD_MS]. Sa mesure n'est pas fiable à froid (0 sous 37 °C),
+     *    mais elle l'est en chauffe.
      */
     private fun temperatureReached(j: ActiveJob, now: Long): Boolean {
         val p = j.phase
         val c = p.untilMeasuredC
         if (!p.untilTemperature && c == null) return false
         val t = latest ?: return false
-        if (seq <= j.phaseSeq || !fresh(now)) return false
+        if (seq <= j.phaseSeq || !fresh(now)) {
+            j.boilSinceMs = null
+            return false
+        }
+        if (c != null && !p.preheat) {
+            if (!t.heaterOn || t.targetTemperatureLevel != p.setting.program?.level || t.actualTemperature < c) {
+                j.boilSinceMs = null
+                return false
+            }
+            val since = j.boilSinceMs ?: now.also { j.boilSinceMs = it }
+            return now - since >= Limits.KETTLE_BOIL_HOLD_MS
+        }
         if (c != null) return codec.temperatureReliable && t.actualTemperature >= c
         val level = p.setting.program?.level ?: return false
         return t.aboveTargetTemperature && t.targetTemperatureLevel == level
@@ -981,6 +998,7 @@ class MachineController(
     }
 
     private fun pauseJob(j: ActiveJob, reason: PauseReason, now: Long, detail: String? = null) {
+        j.boilSinceMs = null
         j.state = JobState.PAUSED
         j.pauseReason = reason
         j.pausedAt = now
