@@ -43,8 +43,8 @@ class ProgramScreen internal constructor(
     /** Le dessin du programme et la préparation, une phrase par ligne. */
     private fun guide(): View {
         val box = Ui.vertical(c, Gravity.CENTER_HORIZONTAL)
-        box.setPadding(Ui.u(24), Ui.u(22), Ui.u(24), Ui.u(22))
-        box.addView(ProgramsScreen.badge(c, p.icon, 132, 84), LinearLayout.LayoutParams(Ui.u(132), Ui.u(132)))
+        box.setPadding(Ui.u(24), Ui.u(14), Ui.u(24), Ui.u(18))
+        box.addView(ProgramsScreen.picture(c, p, 184, 132, 84), LinearLayout.LayoutParams(Ui.u(184), Ui.u(184)))
         val lines = Ui.vertical(c)
         for (s in sentences(p.text)) {
             val row = Ui.horizontal(c, Gravity.TOP)
@@ -54,7 +54,7 @@ class ProgramScreen internal constructor(
             row.addView(Ui.text(c, s, 18f, Ui.TEXT).apply { setLineSpacing(0f, 1.12f) }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
             lines.addView(row, Ui.lp(b = 10))
         }
-        box.addView(lines, Ui.lp(t = 20))
+        box.addView(lines, Ui.lp(t = 12))
         val scroll = Ui.scroll(c, box)
         scroll.background = Ui.round(Ui.SURFACE, 26f, Ui.STROKE, 1f)
         return scroll

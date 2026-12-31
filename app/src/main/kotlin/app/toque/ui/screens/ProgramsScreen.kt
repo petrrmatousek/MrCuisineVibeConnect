@@ -24,6 +24,7 @@ import app.toque.ui.Icon
 import app.toque.ui.KnobFocus
 import app.toque.ui.MainActivity
 import app.toque.ui.Screen
+import app.toque.ui.StockPictures
 import app.toque.ui.TouchWatch
 import app.toque.ui.Ui
 
@@ -180,6 +181,12 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
             return if (programs.isSmart && p != null) ProgramScreen(a, programs, p) else programs
         }
 
+        /** La photo du programme dans l'appli d'origine, sur [size], ou le dessin de Toque sur [badgeSize]. */
+        internal fun picture(c: android.content.Context, p: Prog, size: Int, badgeSize: Int, iconSize: Int): View =
+            StockPictures.view(c, p.feature, Ui.u(size)) {
+                FrameLayout(c).apply { addView(badge(c, p.icon, badgeSize, iconSize), Ui.flp(Ui.u(badgeSize), Ui.u(badgeSize), Gravity.CENTER)) }
+            }
+
         /** Le rond d'un programme, de la couleur choisie comme ceux de l'accueil. */
         internal fun badge(c: android.content.Context, icon: Icon.Kind, size: Int, iconSize: Int): View {
             val b = FrameLayout(c)
@@ -265,8 +272,8 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
     private fun tile(p: Prog): View {
         val t = Ui.vertical(c, Gravity.CENTER)
         t.background = Ui.pressable(Ui.round(0, 26f), 26f)
-        t.addView(badge(c, p.icon, 86, 56), LinearLayout.LayoutParams(Ui.u(86), Ui.u(86)))
-        t.addView(Ui.fitText(c, 19f, 13f, Ui.TEXT, Ui.MEDIUM).apply { text = p.name; gravity = Gravity.CENTER }, Ui.lp(Ui.MATCH, Ui.u(26), t = 8))
+        t.addView(picture(c, p, 100, 86, 56), LinearLayout.LayoutParams(Ui.u(100), Ui.u(100)))
+        t.addView(Ui.fitText(c, 19f, 13f, Ui.TEXT, Ui.MEDIUM).apply { text = p.name; gravity = Gravity.CENTER }, Ui.lp(Ui.MATCH, Ui.u(26), t = 2))
         t.contentDescription = p.name
         t.isClickable = true
         t.setOnClickListener { open(p) }

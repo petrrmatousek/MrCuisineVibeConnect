@@ -25,7 +25,9 @@ import app.toque.core.recipes.StepMachine
 import app.toque.core.robot.RobotProfiles
 import app.toque.core.update.Release
 import app.toque.machine.MachineService
+import app.toque.ui.Icon
 import app.toque.ui.MainActivity
+import app.toque.ui.StockPictures
 import app.toque.ui.Ui
 import app.toque.ui.screens.CookScreen
 import app.toque.ui.screens.ManualScreen
@@ -355,6 +357,55 @@ class PresetsAndKeepWarmTest {
             activity.back()
             layout()
             assertTrue(activity.current === grid)
+        }
+    }
+
+    /** Photos de l'appli d'origine quand elle est là, sinon les dessins ; rien ne change de place. */
+    @Test fun programsShowTheStockPicturesOrTheDrawings() {
+        val before = StockPictures.source
+        fun pictures() = all(decor, android.widget.ImageView::class.java).filter { it.drawable is android.graphics.drawable.BitmapDrawable && it.isShown }
+        try {
+            start()
+            StockPictures.forget()
+            activity.push(ProgramsScreen(activity))
+            layout()
+            waitFor("dessins") { all(decor, Icon::class.java).count { it.isShown } >= 13 }
+            assertEquals(0, pictures().size)
+            activity.back()
+            StockPictures.forget()
+            // Pour relire à l'œil avec les vraies photos : leur dossier, hors du dépôt.
+            val real = System.getenv("TOQUE_STOCK_PICTURES")
+            StockPictures.source = { _, name ->
+                if (real != null) File(real, "lib_res_png_manual_home_$name.png").inputStream()
+                else if (name == "kettle") null
+                else java.io.ByteArrayOutputStream().also { o ->
+                    val b = Bitmap.createBitmap(465, 465, Bitmap.Config.ARGB_8888)
+                    Canvas(b).drawCircle(232f, 232f, 205f, Paint().apply { color = 0xFF7FA650.toInt(); isAntiAlias = true })
+                    b.compress(Bitmap.CompressFormat.PNG, 100, o)
+                }.toByteArray().inputStream()
+            }
+            val grid = ProgramsScreen(activity)
+            activity.push(grid)
+            layout()
+            waitFor("photos") { pictures().size == if (real != null) 13 else 12 }
+            layout()
+            val seen = android.graphics.Rect()
+            for (n in ProgramsScreen.features().map { it.label }) {
+                val t = described(n)
+                assertTrue(n, t.getGlobalVisibleRect(seen))
+                assertEquals("$n coupé", t.height, seen.height())
+            }
+            shot("programmes-photos")
+            for (n in listOf("Trancheuse-râpe", "Cuire du riz")) {
+                press(described(n))
+                waitFor("photo de $n") { pictures().isNotEmpty() }
+                shot("programme-photo-" + n.lowercase().replace(Regex("[^a-z]+"), "-"))
+                activity.back()
+                layout()
+            }
+        } finally {
+            StockPictures.source = before
+            StockPictures.forget()
         }
     }
 
