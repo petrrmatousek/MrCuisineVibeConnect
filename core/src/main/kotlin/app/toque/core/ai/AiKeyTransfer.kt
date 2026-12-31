@@ -176,6 +176,24 @@ function toqueSeal(secret,nonce,text){
 """
 }
 
+/** Ce que partagent les pages que le robot sert au téléphone : le début de la page, et l'échappement des phrases. */
+internal object PhonePage {
+    fun html(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+    /** Une phrase comme littéral JavaScript ; « < » échappé pour ne jamais fermer la balise du script. */
+    fun js(s: String) = Json.write(s).replace("<", "\\u003c")
+
+    fun head(title: String) = "<!doctype html><html><head><meta charset=\"utf-8\">" +
+        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"referrer\" content=\"no-referrer\">" +
+        "<title>${html(title)}</title><style>" +
+        "body{font-family:-apple-system,Roboto,Helvetica,Arial,sans-serif;background:#101826;color:#f2f4f8;margin:0;padding:24px;font-size:17px;line-height:1.4}" +
+        "h1{font-size:24px;font-weight:500;margin:8px 0 12px}p{color:#b6bfcc;margin:0 0 16px}" +
+        "input[type=password],input[type=text],textarea{width:100%;box-sizing:border-box;font-size:17px;padding:14px;border-radius:14px;border:1px solid #3a475c;background:#1a2436;color:#f2f4f8}" +
+        "textarea{font-family:inherit;height:180px;margin-bottom:18px}" +
+        "label{display:block;margin:12px 0 18px;color:#b6bfcc}" +
+        "button{width:100%;font-size:19px;padding:15px;border:0;border-radius:28px;background:#ff8a3d;color:#1a1208;font-weight:500}" +
+        "button:disabled{opacity:.5}#m{margin-top:18px;color:#f2f4f8;font-size:19px}</style></head><body>"
+}
+
 /** Les phrases de la page du téléphone, déjà traduites. */
 class AiKeyPageTexts(
     val title: String,
@@ -244,19 +262,9 @@ class AiKeyOffer(
     private fun plain(status: Int, text: String) = HttpResponse(status, "text/plain; charset=utf-8", text.toByteArray(Charsets.UTF_8), NO_STORE)
     private fun page(status: Int, html: String) = HttpResponse(status, "text/html; charset=utf-8", html.toByteArray(Charsets.UTF_8), NO_STORE)
 
-    private fun html(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
-    /** Une phrase comme littéral JavaScript ; « < » échappé pour ne jamais fermer la balise du script. */
-    private fun js(s: String) = Json.write(s).replace("<", "\\u003c")
-
-    private fun head() = "<!doctype html><html><head><meta charset=\"utf-8\">" +
-        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"referrer\" content=\"no-referrer\">" +
-        "<title>${html(texts.title)}</title><style>" +
-        "body{font-family:-apple-system,Roboto,Helvetica,Arial,sans-serif;background:#101826;color:#f2f4f8;margin:0;padding:24px;font-size:17px;line-height:1.4}" +
-        "h1{font-size:24px;font-weight:500;margin:8px 0 12px}p{color:#b6bfcc;margin:0 0 16px}" +
-        "input[type=password],input[type=text]{width:100%;box-sizing:border-box;font-size:17px;padding:14px;border-radius:14px;border:1px solid #3a475c;background:#1a2436;color:#f2f4f8}" +
-        "label{display:block;margin:12px 0 18px;color:#b6bfcc}" +
-        "button{width:100%;font-size:19px;padding:15px;border:0;border-radius:28px;background:#ff8a3d;color:#1a1208;font-weight:500}" +
-        "button:disabled{opacity:.5}#m{margin-top:18px;color:#f2f4f8;font-size:19px}</style></head><body>"
+    private fun html(s: String) = PhonePage.html(s)
+    private fun js(s: String) = PhonePage.js(s)
+    private fun head() = PhonePage.head(texts.title)
 
     private fun expired() = head() + "<h1>${html(texts.title)}</h1><p id=\"m\">${html(texts.expired)}</p></body></html>"
 

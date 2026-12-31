@@ -97,7 +97,7 @@ class ThemeSettingsTest {
 
     @Test fun selectorPersistsEachThemeAndKeepsSettingsOpen() {
         start()
-        for (id in listOf("christmas", "flat-dark", "light", "soft-classic", "red-light", "red-dark", "original")) {
+        for (id in listOf("christmas", "flat-dark", "light", "soft-classic", "red-light", "red-dark", "clean-dark", "clean-light", "original")) {
             val before = activity
             choose(id)
             assertNotSame(before, activity)
@@ -171,8 +171,12 @@ class ThemeSettingsTest {
 
     @Test fun redDarkRendersHomeManualAndSettingsInThreeLanguages() = renderThemeScreens("red-dark")
 
+    @Test fun cleanDarkRendersHomeManualAndSettingsInThreeLanguages() = renderThemeScreens("clean-dark", "cs")
+
+    @Test fun cleanLightRendersHomeManualAndSettingsInThreeLanguages() = renderThemeScreens("clean-light", "cs")
+
     // Exercise the same navigation and localized screens for both raised themes.
-    private fun renderThemeScreens(themeId: String) {
+    private fun renderThemeScreens(themeId: String, last: String = "es") {
         start()
         choose(themeId)
         val deadline = System.currentTimeMillis() + 10000
@@ -190,7 +194,7 @@ class ThemeSettingsTest {
             out.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             bitmap.recycle()
         }
-        for (language in listOf("fr", "en", "es")) {
+        for (language in listOf("fr", "en", last)) {
             app.prefs.language = language
             activity.applyLanguage()
             layout()

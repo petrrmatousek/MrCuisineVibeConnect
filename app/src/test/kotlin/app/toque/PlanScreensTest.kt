@@ -811,7 +811,7 @@ class PlanScreensTest {
         clickDescribed(TIDY)
         assertEquals(1, seen("Ranger la liste avec l'IA ?").size)
         val message = views().filterIsInstance<TextView>().single { shown(it) && it.text.startsWith("Les noms des 9 articles à acheter sont envoyés à OpenAI") }
-        assertTrue(message.text.toString(), message.text.contains("rien n'est réuni sans votre accord") && message.text.contains("Coût indicatif"))
+        assertTrue(message.text.toString(), message.text.contains("rien n'est réuni sans votre accord") && !message.text.contains("USD"))
         click("Annuler")
         assertTrue(seen("Ranger la liste avec l'IA ?").isEmpty())
         assertTrue(store.memory.isEmpty)

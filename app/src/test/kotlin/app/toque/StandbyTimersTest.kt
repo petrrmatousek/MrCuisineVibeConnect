@@ -19,6 +19,7 @@ import app.toque.core.robot.RobotProfiles
 import app.toque.core.time.KitchenTimerList
 import app.toque.machine.MachineService
 import app.toque.ui.MainActivity
+import app.toque.ui.ScreenPower
 import app.toque.ui.Timers
 import app.toque.ui.Ui
 import app.toque.ui.screens.ManualScreen
@@ -461,5 +462,99 @@ class StandbyTimersTest {
         assertNull(ShadowPowerManager.getLatestWakeLock())
         androidWakes()
         assertFalse(activity.asleep)
+    }
+
+    /**
+     * Smart C1 : la veille au repos endort Android, seule façon d'éteindre son écran. Pendant ce temps Toque suit
+     * toujours la base et les minuteurs : le couvercle rallume. Un minuteur qui court garde l'écran noir avec l'heure.
+     */
+    @Test fun theSmartC1TurnsItsWholeScreenOff() {
+        val sent = java.util.Collections.synchronizedList(ArrayList<String>())
+        val before = ScreenPower.root
+        ScreenPower.root = { c, _ -> sent += c; true }
+        try {
+            start()
+            RobotProfiles.active = RobotProfiles.MC_SMART_R818
+            app.prefs.mode = Prefs.Mode.HARDWARE
+            app.prefs.standbyMinutes = 10
+            app.prefs.sound = false
+            val power = shadowOf(activity.getSystemService(Context.POWER_SERVICE) as PowerManager)
+            val controller = activityController!!
+            fun sleeps() = sent.count { it == ScreenPower.SLEEP }
+            fun androidSleeps() {
+                ShadowPowerManager.clearWakeLocks()
+                power.setIsInteractive(false)
+                controller.pause().stop()
+                idle(2)
+            }
+
+            pass(9 * 60_000L)
+            assertFalse(activity.asleep)
+            pass(60_000L + 15_000L)
+            assertTrue(activity.asleep)
+            layout()
+            assertTrue("ni heure ni consigne", hint.isEmpty())
+            waitFor("Android endormi") { sleeps() == 1 }
+            waitFor("le doigt est attendu") { ScreenPower.WATCH_TOUCH in sent }
+            androidSleeps()
+            assertTrue("l'arrêt de l'activité ne réveille pas", activity.asleep)
+            assertNull(ShadowPowerManager.getLatestWakeLock())
+
+            // La molette réveille Android : la suite du même appui ne lance rien, le suivant agit.
+            power.setIsInteractive(true)
+            controller.restart().resume()
+            idle(2)
+            assertFalse(activity.asleep)
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_F5)))
+            assertEquals(1, activity.depth)
+
+            // Toque suit toujours ce qui se passe : un évènement du robot rallume l'écran éteint.
+            pass(10 * 60_000L + 15_000L)
+            assertTrue(activity.asleep)
+            waitFor("Android rendormi") { sleeps() == 2 }
+            androidSleeps()
+            timers.start("Nouilles", 5 * 60_000L)
+            pass(5 * 60_000L + 2_000L)
+            assertFalse("la fin d'un minuteur rallume", activity.asleep)
+            assertTrue("Android est rallumé", ShadowPowerManager.getLatestWakeLock()?.isHeld == true)
+            power.setIsInteractive(true)
+            controller.restart().resume()
+            idle(2)
+            click("OK")
+
+            // Un minuteur court : on veut le voir.
+            timers.start("Gratin", 30 * 60_000L)
+            pass(10 * 60_000L + 15_000L)
+            assertTrue(activity.asleep)
+            layout()
+            assertEquals(1, hint.size)
+            assertEquals(2, sleeps())
+            touch()
+            for (t in timers.running) timers.cancel(t.id)
+
+            // Un geste pendant qu'Android s'endort : il est rallumé aussitôt.
+            pass(10 * 60_000L + 15_000L)
+            assertTrue(activity.asleep)
+            waitFor("Android rendormi") { sleeps() == 3 }
+            touch()
+            assertFalse(activity.asleep)
+            ShadowPowerManager.clearWakeLocks()
+            power.setIsInteractive(false)
+            controller.pause()
+            idle(2)
+            assertTrue("Android est rallumé", ShadowPowerManager.getLatestWakeLock()?.isHeld == true)
+            power.setIsInteractive(true)
+            controller.resume()
+
+            // Réglage coupé : l'écran noir avec l'heure.
+            app.prefs.screenOff = false
+            pass(10 * 60_000L + 15_000L)
+            assertTrue(activity.asleep)
+            layout()
+            assertEquals(1, hint.size)
+            assertEquals(3, sleeps())
+        } finally {
+            ScreenPower.root = before
+        }
     }
 }

@@ -7,6 +7,7 @@ import app.toque.core.protocol.Mcc
 import app.toque.core.protocol.Operation
 import app.toque.core.protocol.Smart
 import app.toque.core.protocol.SmartProgram
+import app.toque.core.robot.Feature
 
 /** Accessoire monté dans le bol : il limite la vitesse autorisée. */
 enum class Accessory(private val fr: String, val maxSpeed: Int) {
@@ -426,6 +427,33 @@ object Programs {
 
     /** Yaourt (Connect) : température de fermentation, la plus douce que la base sait tenir. */
     const val YOGURT_C = 37
+
+    /** Réchauffer : assez chaud pour un reste de la veille (75 °C), jamais l'ébullition. */
+    const val REHEAT_C = 75
+    const val REHEAT_MIN_C = 60
+    const val REHEAT_MAX_C = 90
+
+    /**
+     * Réchauffer un plat déjà cuit : cuisson manuelle à vitesse 1 en sens inverse, le côté émoussé de la lame laisse les
+     * morceaux entiers. Programme de Toque, pas de l'appli d'origine : mêmes trames et mêmes règles qu'un réglage manuel.
+     */
+    fun reheat(durationMs: Long, celsius: Int = REHEAT_C, label: String = Feature.REHEAT.label) =
+        manual(1, Mcc.levelAtMost(celsius), CCW, durationMs, label = label)
+
+    /** Ce qu'on épaissit : la température où cela prend, et la durée depuis un liquide froid. Valeurs usuelles, non mesurées sur le robot. */
+    enum class Thicken(private val key: String, val celsius: Int, val minutes: Int) {
+        SAUCE(trKey("Sauce, béchamel"), 90, 8), PUDDING(trKey("Pudding"), 95, 10),
+        /** Au-delà de 85 °C l'œuf tranche. */
+        CUSTARD(trKey("Crème aux œufs"), 80, 9);
+
+        val label: String get() = tr(key)
+    }
+    const val THICKEN_MIN_C = 75
+    const val THICKEN_MAX_C = 100
+
+    /** Épaissir sans grumeaux : vitesse 3 (la plus haute permise en chauffant), sens normal, sans arrêt. Programme de Toque lui aussi. */
+    fun thicken(durationMs: Long, celsius: Int, label: String = Feature.THICKEN.label) =
+        manual(3, Mcc.levelAtMost(celsius), CW, durationMs, label = label)
 
     /**
      * Yaourt (Connect) : chauffe sans mélange à [YOGURT_C] pendant [durationMs] (6 à 12 h), la

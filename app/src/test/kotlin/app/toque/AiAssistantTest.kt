@@ -29,6 +29,7 @@ import app.toque.core.recipes.UserRecipes
 import app.toque.machine.MachineService
 import app.toque.ui.MainActivity
 import app.toque.ui.Ui
+import app.toque.ui.screens.SitePublish
 import app.toque.ui.screens.AiDietScreen
 import app.toque.ui.screens.AiKeyScreen
 import app.toque.ui.screens.AiProposalScreen
@@ -120,6 +121,7 @@ class AiAssistantTest {
     private fun start(): ScreenshotApp {
         // Les essais n'ouvrent aucun port sur la machine qui les exécute : l'écran de la clé reçoit son adresse de l'essai.
         app.toque.ai.AiKeyReceiver.enabled = false
+        app.toque.ai.RecipeReceiver.enabled = false
         val app = app()
         val service = Robolectric.buildService(MachineService::class.java).create().also { serviceController = it }.get()
         shadowOf(app).setComponentNameAndServiceForBindService(ComponentName(app, MachineService::class.java),
@@ -219,6 +221,34 @@ class AiAssistantTest {
         idle(3)
     }
 
+    /** Compte toqueapp.org relié : une recette IA peut y être gardée, privée ; elle n'est jamais proposée à la communauté. */
+    @Test fun anAiRecipeCanOnlyBeKeptPrivatelyOnTheAccount() {
+        val app = start()
+        val ai = AiRecipes.reviewedDraft(AiProtocol.parseRecipe(answer))
+        save(app, ai)
+        val plain = ai.copy(id = "perso-soupe-a-publier", aiGenerated = false)
+        val line = "Sur ce robot seulement · toucher pour la garder aussi sur votre compte"
+        activity.push(RecipeScreen(activity, app.recipes.get(ai.id)!!))
+        idle(3)
+        assertNull("sans compte, rien", findShown(line))
+        app.prefs.siteToken = "essai"
+        try {
+            activity.replace(RecipeScreen(activity, app.recipes.get(ai.id)!!))
+            idle(3)
+            findShown(line)!!.performClick()
+            idle(3)
+            assertNotNull(findShown("Sur mon compte seulement (privée)"))
+            assertNull(findShown("Publier pour tous"))
+            activity.closeOverlay()
+            SitePublish.ask(activity, plain)
+            idle(3)
+            assertNotNull(findShown("Publier pour tous"))
+            activity.closeOverlay()
+        } finally {
+            app.prefs.siteToken = ""
+        }
+    }
+
     /** « Aucune activation automatique du moteur ou du chauffage » : vérification à chaque cuisson, aucun enchaînement. */
     @Test fun anAiRecipeIsCheckedAtEveryCookingAndNeverChains() {
         val app = start()
@@ -296,8 +326,8 @@ class AiAssistantTest {
         // Les clés en tête de page : une ligne par fournisseur, son état, et un vrai bouton.
         assertNotNull(findShown("OpenAI"))
         assertNotNull(findShown("Mistral"))
-        assertEquals(3, findAll(decor, "Kein Key").count { shown(it) })
-        assertEquals(3, findAll(decor, "API-Key eingeben").count { shown(it) })
+        assertEquals(4, findAll(decor, "Kein Key").count { shown(it) })
+        assertEquals(4, findAll(decor, "API-Key eingeben").count { shown(it) })
         assertNull(findShown("Key gespeichert"))
         shot("90-ki-einstellungen")
         // Le bouton ouvre la clé de ce fournisseur (ici le premier, OpenAI) : QR code pour le téléphone, ou saisie sur le robot.
@@ -761,7 +791,8 @@ class AiAssistantTest {
         idle(3)
         assertNull(findShown("API-Key eingeben"))
         assertTrue(buttonOf("KI-Rezept erstellen").isEnabled)
-        assertTrue(findAll(decor, "Geschätzte Kosten: 0,0077 USD").any { shown(it) })
+        // Aucun prix à l'écran.
+        assertTrue(all(decor, TextView::class.java).none { shown(it) && it.text.contains("USD") })
         activity.home()
         idle(3)
 
@@ -769,7 +800,7 @@ class AiAssistantTest {
         activity.push(SettingsScreen(activity, SettingsScreen.Family.AI))
         idle(3)
         assertEquals(1, findAll(decor, "Key gespeichert").count { shown(it) })
-        assertEquals(2, findAll(decor, "Kein Key").count { shown(it) })
+        assertEquals(3, findAll(decor, "Kein Key").count { shown(it) })
         assertNotNull(findShown("Key ändern"))
         assertNotNull(findShown("API-Key eingeben"))
         scrollTo("Modelle")
@@ -818,6 +849,33 @@ class AiAssistantTest {
         assertNotNull(findShown("Per Text ändern"))
         assertNull(findShown("Per Sprache ändern"))
         assertNull(findShown("Tippen, um ein Bild zu erstellen"))
+    }
+
+    /** Une clé Google seule désigne Gemini ; à côté de Claude, elle ne change rien tant qu'on ne choisit pas. */
+    @Test fun aGeminiKeyAloneIsEnoughAndNeverTakesOverFromClaude() {
+        val app = start()
+        I18n.select("cs")
+        val prefs = app.getSharedPreferences("toque-ai", android.content.Context.MODE_PRIVATE)
+        prefs.edit().clear().putBoolean("cloud", true).putString("encryptedKey.gemini", "essai").commit()
+        val s = AiSettings(app)
+        assertSame(AiProviders.GEMINI, s.textProvider)
+        assertEquals("gemini-3.8-flash", s.textModel)
+        assertTrue(s.textReady)
+        assertFalse(s.speechOffered || s.imagesOffered)
+        prefs.edit().putString("encryptedKey.anthropic", "essai").commit()
+        assertSame(AiProviders.ANTHROPIC, s.textProvider)
+        s.textProvider = AiProviders.GEMINI
+        assertSame(AiProviders.GEMINI, s.textProvider)
+
+        activity.push(SettingsScreen(activity, SettingsScreen.Family.AI))
+        idle(3)
+        assertNotNull(findShown("Google Gemini"))
+        shot("90d-ai-nastaveni-gemini")
+        activity.push(AiKeyScreen(activity, AiProviders.GEMINI))
+        idle(3)
+        shot("90e-ai-klic-gemini")
+        activity.home()
+        idle(3)
     }
 
     /** Une clé Anthropic seule : Claude est pris pour le texte sans réglage, et ce qu'il ne sait pas faire disparaît. */
@@ -1114,5 +1172,94 @@ class AiAssistantTest {
         app.recipes.deleteUser(ai.id)
         waitFor("image supprimée avec la recette") { aiImages().isEmpty() }
         assertNull(app.recipes.imageFile(name))
+    }
+
+    /** Recette du web et idées de plats, depuis « + » ; en tchèque. Rien ne part sans un lien, un texte ou un ingrédient. */
+    @Test fun aWebRecipeAndDishIdeasStartFromTheRecipes() {
+        start()
+        I18n.select("cs")
+        assistantReady()
+        val recipes = RecipesScreen(activity)
+        activity.push(recipes)
+        idle(3)
+        (RecipesScreen::class.java.getDeclaredField("newRecipeBtn").apply { isAccessible = true }.get(recipes) as View).performClick()
+        idle(3)
+        shot("95-cs-nabidka-novy-recept")
+        buttonOf("Recept z webu").performClick()
+        idle(3)
+        val web = activity.current as app.toque.ui.screens.WebRecipeScreen
+        waitFor("sans réseau, pas de code") { starting(tr("Pas de Wi-Fi")) }
+        web.showCode("http://192.168.1.50:41234/r/AbCdEfGhIjKlMnOp")
+        idle(3)
+        assertFalse(starting(tr("Pas de Wi-Fi")))
+        assertTrue(buttonOf("Převést recept").isEnabled)
+        // Un nom de plat n'est ni un lien ni une recette : la demande reste là.
+        field().setText("svíčková")
+        buttonOf("Převést recept").performClick()
+        idle(3)
+        assertNotNull(findShown("Vložte odkaz na stránku nebo celý text receptu."))
+        assertFalse(web.keepAwake)
+        field().setText("https://www.example.com/recept/dynova-polevka")
+        shot("96-cs-recept-z-webu")
+        activity.back()
+        idle(3)
+
+        val ideas = app.toque.ui.screens.IdeasScreen(activity)
+        activity.push(ideas)
+        idle(3)
+        buttonOf("Navrhnout jídla").performClick()
+        idle(3)
+        assertNotNull(findShown("Napište aspoň jednu surovinu."))
+        field().setText("kuře, mrkev, rýže, smetana")
+        shot("97-cs-co-uvarit")
+        ideas.show(listOf(
+            app.toque.core.ai.DishIdea("Kuřecí rizoto s mrkví", "Krémové rizoto z rýže, kuřete a mrkve, zjemněné smetanou.", 35, listOf("parmazán", "vývar")),
+            app.toque.core.ai.DishIdea("Mrkvová polévka se smetanou", "Hladká polévka z mrkve, zahuštěná trochou rýže.", 30, emptyList())))
+        idle(5)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+        assertNotNull(findShown("Chybí: parmazán, vývar"))
+        assertNotNull(findShown("Máte všechno."))
+        shot("98-cs-napady")
+        // Le plat choisi devient une demande de recette : rien n'est parti.
+        buttonOf("Mrkvová polévka se smetanou").performClick()
+        idle(3)
+        assertTrue(activity.current is AiRequestScreen)
+        assertTrue(field().text.startsWith("Mrkvová polévka se smetanou."))
+        assertFalse(activity.current!!.keepAwake)
+        shot("99-cs-napad-jako-zadani")
+        activity.home()
+        idle(3)
+        ideas.show(emptyList())
+    }
+
+    /** « Traduire » n'apparaît que sur une recette d'une autre langue, assistant prêt. */
+    @Test fun aForeignRecipeOffersItsTranslation() {
+        val app = start()
+        I18n.select("cs")
+        val german = AiRecipes.reviewedDraft(AiProtocol.parseRecipe(answer))
+        val czech = german.copy(id = "perso-ceska", title = "Dýňová polévka", language = "cs")
+        save(app, german)
+        save(app, czech)
+        activity.push(RecipeScreen(activity, app.recipes.get(german.id)!!))
+        idle(3)
+        assertNull(findShown("Přeložit"))
+        activity.home()
+        idle(3)
+        assistantReady()
+        activity.push(RecipeScreen(activity, app.recipes.get(czech.id)!!))
+        idle(3)
+        assertNull(findShown("Přeložit"))
+        activity.home()
+        idle(3)
+        activity.push(RecipeScreen(activity, app.recipes.get(german.id)!!))
+        idle(3)
+        shot("99a-cs-cizi-recept")
+        buttonOf("Přeložit").performClick()
+        idle(3)
+        assertTrue(activity.current is app.toque.ui.screens.TranslateScreen)
+        assertTrue(starting("Jazyk překladu: "))
+        assertTrue(buttonOf("Přeložit").isEnabled)
+        assertFalse(activity.current!!.keepAwake)
+        shot("99b-cs-preklad")
     }
 }

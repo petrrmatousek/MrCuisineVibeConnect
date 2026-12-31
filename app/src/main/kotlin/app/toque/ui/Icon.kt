@@ -15,7 +15,7 @@ class Icon(context: Context, var kind: Kind, color: Int) : View(context) {
         CHEVRON, LINK, INFO, POT, TIMER, DROP, EDIT, TRASH, PEOPLE, DOWNLOAD, UPLOAD, GLOBE, BELL,
         PHONE, WARNING_FILLED, SCREEN, KNOB, KEYBOARD_HIDE, COFFEE, FILTER, SORT, MIC, CALENDAR, CART, SPLIT,
         /** Programmes : ce qu'on prépare plutôt qu'un symbole. */
-        ROLLING_PIN, STEAMER, PAN, JAR, SPRAY, BOWL, GLASS, EGGS, WATER_BATH, RISING, RICE, KETTLE, GRATER,
+        ROLLING_PIN, STEAMER, PAN, JAR, SPRAY, BOWL, GLASS, EGGS, WATER_BATH, RISING, RICE, KETTLE, GRATER, SOUP,
     }
 
     init {
@@ -354,6 +354,14 @@ class Icon(context: Context, var kind: Kind, color: Int) : View(context) {
                 canvas.drawPath(p, stroke)
                 p.reset(); wave(p, 19.5f); canvas.drawPath(p, stroke)
             }
+            // Assiette creuse qui fume.
+            Kind.SOUP -> {
+                p.moveTo(2.5f, 12.5f); p.lineTo(21.5f, 12.5f); p.cubicTo(21.5f, 17.2f, 18.2f, 20.3f, 14.5f, 20.3f); p.lineTo(9.5f, 20.3f)
+                p.cubicTo(5.8f, 20.3f, 2.5f, 17.2f, 2.5f, 12.5f); p.close(); canvas.drawPath(p, stroke)
+                p.reset()
+                for (x in SOUP_STEAM) { p.moveTo(x, 9.6f); p.cubicTo(x - 1.8f, 7.6f, x + 1.8f, 5.6f, x, 3.2f) }
+                canvas.drawPath(p, stroke)
+            }
             // Râpe à poignée.
             Kind.GRATER -> {
                 p.moveTo(7.6f, 7f); p.lineTo(16.4f, 7f); p.lineTo(19f, 21f); p.lineTo(5f, 21f); p.close(); canvas.drawPath(p, stroke)
@@ -413,5 +421,6 @@ class Icon(context: Context, var kind: Kind, color: Int) : View(context) {
     companion object {
         private val STEAM_X = floatArrayOf(7f, 12f, 17f)
         private val PAN_FLAMES = floatArrayOf(5.2f, 12.2f)
+        private val SOUP_STEAM = floatArrayOf(8f, 12f, 16f)
     }
 }

@@ -34,13 +34,15 @@ internal class AiSettings(context: Context) {
         get() = AiProviders.of(p.getString("speechProvider", null)).takeIf { it in AiProviders.forSpeech } ?: AiProviders.OPENAI
         set(value) { require(value in AiProviders.forSpeech); p.edit().putString("speechProvider", value.id).apply() }
     /**
-     * Tant que rien n'a été choisi, une clé Anthropic sans clé OpenAI suffit à désigner Claude : il ne sert qu'au
-     * texte, il n'y a donc rien d'autre à régler. Un choix fait dans les réglages est toujours respecté.
+     * Tant que rien n'a été choisi, une clé Anthropic sans clé OpenAI suffit à désigner Claude, et une clé Google seule
+     * à désigner Gemini : ils ne servent qu'au texte, il n'y a donc rien d'autre à régler. Un choix fait dans les réglages est toujours respecté.
      */
     var textProvider: AiProvider
         get() {
             val chosen = p.getString("textProvider", null)
             if (chosen == null && !hasKey(AiProviders.OPENAI) && hasKey(AiProviders.ANTHROPIC)) return AiProviders.ANTHROPIC
+            if (chosen == null && hasKey(AiProviders.GEMINI) && AiProviders.all.none { it !== AiProviders.GEMINI && hasKey(it) })
+                return AiProviders.GEMINI
             return AiProviders.of(chosen).takeIf { it in AiProviders.forText } ?: AiProviders.OPENAI
         }
         set(value) { require(value in AiProviders.forText); p.edit().putString("textProvider", value.id).apply() }
@@ -91,11 +93,6 @@ internal class AiSettings(context: Context) {
     var imageQuality: String
         get() = p.getString("imageQuality", null)?.takeIf { it in AiModels.imageQualities } ?: AiModels.imageQualities.first()
         set(value) { require(value in AiModels.imageQualities); p.edit().putString("imageQuality", value).apply() }
-    /** Coût de la dernière image créée, d'après les jetons comptés par la réponse ; 0 tant qu'il n'y en a pas eu. */
-    var lastImageCost: Double
-        get() = p.getFloat("lastImageCost", 0f).toDouble()
-        set(value) { p.edit().putFloat("lastImageCost", value.toFloat()).apply() }
-
     /** Durée de la dernière recette reçue, en secondes, dite pendant l'attente de la suivante ; 0 tant qu'il n'y en a pas eu. */
     var lastRecipeSeconds: Int
         get() = p.getInt("lastRecipeSeconds", 0).coerceIn(0, 3600)

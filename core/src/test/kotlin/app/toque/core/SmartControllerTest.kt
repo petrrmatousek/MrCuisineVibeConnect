@@ -315,6 +315,17 @@ class SmartControllerTest {
         assertTrue(SmartBench().ready().c.startJob(spec(30).copy(hotBlendConfirmed = false)).has(app.toque.core.machine.SafetyPolicy.HOT_BLEND))
     }
 
+    /** Réchauffer et Épaissir : des réglages manuels, dans leurs limites. */
+    @Test fun reheatAndThickenAreManualSettings() {
+        val warm = run(Programs.reheat(30_000), 25_000).second.last()
+        assertEquals(listOf(Smart.FN_MANUAL, 2, true, 75), listOf(warm.function, warm.speedHalfSteps, warm.reverse, Smart.celsiusForLevel(warm.temperatureLevel)))
+        for (t in Programs.Thicken.values()) {
+            val c = run(Programs.thicken(30_000, t.celsius), 25_000).second.last()
+            assertEquals(listOf(Smart.FN_MANUAL, 6, false, t.celsius), listOf(c.function, c.speedHalfSteps, c.reverse, Smart.celsiusForLevel(c.temperatureLevel)))
+            assertTrue(t.celsius in Programs.THICKEN_MIN_C..Programs.THICKEN_MAX_C)
+        }
+    }
+
     @Test fun steamIsSentLikeTheOriginalApp() {
         val (_, active) = run(Programs.steam(60_000), 3_000)
         val c = active.first()

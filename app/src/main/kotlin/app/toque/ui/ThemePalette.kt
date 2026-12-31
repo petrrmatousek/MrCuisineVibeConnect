@@ -42,6 +42,8 @@ data class ThemePalette(
     /** Fond et texte du bouton d'arrêt : à part de [danger] quand l'accent est lui-même rouge (Démarrer ≠ Arrêter). */
     val stop: Int = danger,
     val onStop: Int = 0xFFFFFFFF.toInt(),
+    /** Faux : les cartes, champs et boutons n'ont pas de cadre, seuls leurs fonds les séparent. */
+    val outlined: Boolean = true,
 ) {
     enum class Direction { DIAGONAL, VERTICAL }
     /** Resolve on every read so changing language does not leave a cached label. */
@@ -163,6 +165,27 @@ internal object ThemePalettes {
         danger = 0xFFFF7A7E.toInt(),
         stop = 0xFFFFFFFF.toInt(), onStop = 0xFF2B1D21.toInt(),
     )
-    val all: List<ThemePalette> = listOf(original, light, flatDark, christmas, softClassic, redLight, redDark)
+    /** Noir uni, surfaces grises sans cadre, carmin pour l'action : la sobriété d'une tablette. */
+    val cleanDark = redDark.copy(
+        id = "clean-dark", nameKey = trKey("Épuré sombre"), outlined = false,
+        bg = 0xFF000000.toInt(), surface = 0xFF1C1C1E.toInt(),
+        surface2 = 0xFF2C2C2E.toInt(), surface3 = 0xFF3A3A3C.toInt(),
+        stroke = 0xFF48484A.toInt(), text = 0xFFFFFFFF.toInt(),
+        text2 = 0xFFB4B4B9.toInt(), text3 = 0xFFAEAEB2.toInt(),
+        bgGradient = listOf(0xFF000000.toInt(), 0xFF000000.toInt()),
+        cool = 0xFF64D2FF.toInt(), ok = 0xFF30D158.toInt(), warn = 0xFFFFB340.toInt(),
+        stop = 0xFFFFFFFF.toInt(), onStop = 0xFF1C1C1E.toInt(),
+    )
+    /** Le même sur un gris très clair, cartes blanches. */
+    val cleanLight = redLight.copy(
+        id = "clean-light", nameKey = trKey("Épuré clair"), outlined = false,
+        bg = 0xFFF2F2F7.toInt(), surface = 0xFFFFFFFF.toInt(),
+        surface2 = 0xFFE9E9EE.toInt(), surface3 = 0xFFE3E3E8.toInt(),
+        stroke = 0xFFD1D1D6.toInt(), text = 0xFF1C1C1E.toInt(),
+        text2 = 0xFF55555A.toInt(), text3 = 0xFF5F5F65.toInt(),
+        bgGradient = listOf(0xFFF2F2F7.toInt(), 0xFFF2F2F7.toInt()),
+        stop = 0xFF1C1C1E.toInt(), onStop = 0xFFFFFFFF.toInt(),
+    )
+    val all: List<ThemePalette> = listOf(original, light, flatDark, christmas, softClassic, redLight, redDark, cleanDark, cleanLight)
     fun resolve(id: String): ThemePalette = all.firstOrNull { it.id == id } ?: original
 }

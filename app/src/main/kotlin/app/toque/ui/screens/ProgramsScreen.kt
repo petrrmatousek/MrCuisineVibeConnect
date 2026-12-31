@@ -71,6 +71,7 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
     private val eggSize = Choice(Programs.EggSize.values().map { it.label })
     private val eggDoneness = Choice(Programs.EggDoneness.values().map { it.label })
     private val rice = Choice(Programs.Rice.values().map { it.label })
+    private val thicken = Choice(Programs.Thicken.values().map { it.label })
 
     /** Smart : un seul nettoyage, au choix rinçage rapide, celui de Toque (réglable) ou long. */
     private val cleanKind = Choice(listOf(Feature.PREWASH.label, tr("Nettoyage normal"), Feature.LONG_CLEAN.label), 1)
@@ -129,6 +130,15 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
             SmartProgram.KETTLE, 10 * 60, 60) { ms, _ -> Programs.smartKettle(ms, Feature.KETTLE.label) }
         else smart(Feature.KETTLE, Icon.Kind.KETTLE, tr("Chauffe l'eau à 100 °C en remuant doucement."), SmartProgram.KETTLE, 10 * 60, 60),
         smart(Feature.SLICER, Icon.Kind.GRATER, StepSettings.hint(StepProgram.SLICER), SmartProgram.SLICER, 30, 10).copy(min = 10),
+        Prog(Feature.REHEAT, Icon.Kind.SOUP, Feature.REHEAT.label,
+            tr("Soupes, sauces, plats mijotés : 2 L au plus. Brassage doux en sens inverse, les morceaux restent entiers. Vérifiez que le plat est bien chaud partout avant de servir."),
+            10 * 60, 2 * 60, 40 * 60, 60, celsius = Programs.REHEAT_C, minC = Programs.REHEAT_MIN_C, maxC = Programs.REHEAT_MAX_C) { ms, c -> Programs.reheat(ms, c) },
+        Prog(Feature.THICKEN, Icon.Kind.WHISK, Feature.THICKEN.label,
+            tr("Mettez tout à froid dans le bol, farine ou fécule comprise : 1 L au plus. La lame tourne sans arrêt, sans grumeaux. Trop liquide : ajoutez 1 ou 2 min."),
+            Programs.Thicken.SAUCE.minutes * 60, 2 * 60, 30 * 60, 60, celsius = Programs.Thicken.SAUCE.celsius,
+            minC = Programs.THICKEN_MIN_C, maxC = Programs.THICKEN_MAX_C, choices = listOf(thicken), onChoice = { p ->
+                Programs.Thicken.values()[thicken.index].let { p.seconds = it.minutes * 60; p.celsius = it.celsius }
+            }) { ms, c -> Programs.thicken(ms, c) },
     )
     private val isConnect = RobotProfiles.active == RobotProfiles.MC_CONNECT
     private val progs = run {
@@ -181,7 +191,7 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
             return if (programs.isSmart && p != null) ProgramScreen(a, programs, p) else programs
         }
 
-        /** La photo du programme dans l'appli d'origine, sur [size], ou le dessin de Toque sur [badgeSize]. */
+        /** Écran d'un programme : sa photo dans l'appli d'origine, sur [size], ou le dessin de Toque sur [badgeSize]. */
         internal fun picture(c: android.content.Context, p: Prog, size: Int, badgeSize: Int, iconSize: Int): View =
             StockPictures.view(c, p.feature, Ui.u(size)) {
                 FrameLayout(c).apply { addView(badge(c, p.icon, badgeSize, iconSize), Ui.flp(Ui.u(badgeSize), Ui.u(badgeSize), Gravity.CENTER)) }
@@ -201,7 +211,7 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
         private val ORDER = listOf(
             Feature.KNEAD, Feature.STEAM, Feature.TOAST, Feature.YOGURT, Feature.CLEANING, Feature.MIXER,
             Feature.SMOOTHIE, Feature.EGGS, Feature.SOUS_VIDE, Feature.SLOW_COOK, Feature.FERMENT, Feature.RICE,
-            Feature.KETTLE, Feature.SLICER,
+            Feature.KETTLE, Feature.SLICER, Feature.REHEAT, Feature.THICKEN,
         )
 
         /** Smart programs that fit within existing [SafetyPolicy] limits on Connect (excluding high-speed heated cleaning). */
@@ -272,7 +282,10 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
     private fun tile(p: Prog): View {
         val t = Ui.vertical(c, Gravity.CENTER)
         t.background = Ui.pressable(Ui.round(0, 26f), 26f)
-        t.addView(picture(c, p, 100, 86, 56), LinearLayout.LayoutParams(Ui.u(100), Ui.u(100)))
+        // Les dessins ici, d'un seul style ; la photo attend sur l'écran du programme.
+        val box = FrameLayout(c)
+        box.addView(badge(c, p.icon, 86, 56), Ui.flp(Ui.u(86), Ui.u(86), Gravity.CENTER))
+        t.addView(box, LinearLayout.LayoutParams(Ui.u(100), Ui.u(100)))
         t.addView(Ui.fitText(c, 19f, 13f, Ui.TEXT, Ui.MEDIUM).apply { text = p.name; gravity = Gravity.CENTER }, Ui.lp(Ui.MATCH, Ui.u(26), t = 2))
         t.contentDescription = p.name
         t.isClickable = true

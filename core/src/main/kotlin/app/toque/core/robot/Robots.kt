@@ -35,6 +35,9 @@ enum class Feature(private val fr: String) {
     KETTLE(trKey("Chauffer l'eau")),
     /** Smart : accessoire à râper et émincer (« Food Processor »), vitesse 5 fixe. */
     SLICER(trKey("Trancheuse-râpe")),
+    /** Programmes de Toque, faits d'un réglage manuel : réchauffer un plat, épaissir une sauce. */
+    REHEAT(trKey("Réchauffer")),
+    THICKEN(trKey("Épaissir")),
     PREWASH(trKey("Prélaver")),
     LONG_CLEAN(trKey("Nettoyage long"));
 
@@ -146,7 +149,7 @@ object RobotProfiles {
         capabilities = Capabilities(
             features = setOf(Feature.MANUAL, Feature.KNEAD, Feature.STEAM, Feature.TOAST, Feature.TURBO, Feature.CLEANING,
                 Feature.MIXER, Feature.SMOOTHIE, Feature.EGGS, Feature.SOUS_VIDE, Feature.SLOW_COOK, Feature.FERMENT,
-                Feature.RICE, Feature.KETTLE, Feature.SLICER, Feature.PREWASH, Feature.LONG_CLEAN),
+                Feature.RICE, Feature.KETTLE, Feature.SLICER, Feature.REHEAT, Feature.THICKEN, Feature.PREWASH, Feature.LONG_CLEAN),
             temperaturesC = Smart.TEMPERATURE_LEVELS.filter { it > 0 },
             measuresSpeed = false,
             measuresTemperature = false,

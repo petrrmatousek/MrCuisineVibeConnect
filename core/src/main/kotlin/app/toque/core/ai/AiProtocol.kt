@@ -32,6 +32,10 @@ class AiProvider(
     val search: String,
     val recipe: String,
     val image: List<String>,
+    /** Le début du chemin de l'API, après l'hôte. */
+    val base: String = "v1",
+    /** Le service a une offre gratuite : un quota atteint y veut dire « attendre », pas « payer ». */
+    val free: Boolean = false,
 )
 
 object AiProviders {
@@ -62,7 +66,17 @@ object AiProviders {
         text = listOf("claude-sonnet-5-6", "claude-opus-5-6", "claude-haiku-5-5"),
         search = "claude-haiku-5-5", recipe = "claude-sonnet-5-6",
         image = emptyList())
-    val all = listOf(OPENAI, MISTRAL, ANTHROPIC)
+    /**
+     * Documentation Google du 31/12/2026, par son API compatible OpenAI (« chat/completions », comme Mistral). Les deux
+     * modèles ont une offre gratuite, au nombre de demandes limité. Pas de voix ni d'image ici. La qualité d'une recette
+     * n'est pas encore éprouvée sur le robot.
+     */
+    val GEMINI = AiProvider("gemini", "Google Gemini", "generativelanguage.googleapis.com",
+        transcription = emptyList(),
+        text = listOf("gemini-3.8-flash", "gemini-3.5-flash-lite"),
+        search = "gemini-3.5-flash-lite", recipe = "gemini-3.8-flash",
+        image = emptyList(), base = "v1beta/openai", free = true)
+    val all = listOf(OPENAI, MISTRAL, ANTHROPIC, GEMINI)
     /** Le fournisseur [id] ; OpenAI pour un identifiant inconnu (réglage d'une autre version). */
     fun of(id: String?): AiProvider = all.firstOrNull { it.id == id } ?: OPENAI
     /** Ceux qui savent transcrire, écrire, créer une image. */
@@ -252,13 +266,24 @@ object AiProtocol {
         "groups" to array(objSchema("kind" to choice(ShopTidy.SAME, ShopTidy.PART), "keep" to integer, "merge" to array(integer))),
     )
 
+    /** Les textes d'une recette, traduits sous leur numéro ([RecipeTranslation]). */
+    val translationSchema = objSchema("items" to array(objSchema("id" to integer, "text" to string)))
+
+    /** Des plats à faire avec ce qu'il y a à la maison ([DishIdea]). */
+    val ideasSchema = objSchema("ideas" to array(objSchema("title" to string, "description" to string,
+        "minutes" to integer, "missing" to array(string))))
+
     /** Ce qu'on demande au modèle de texte : chaque demande a son schéma, son nom et son plafond de sortie. */
-    enum class Ask(val label: String) { SEARCH("search"), RECIPE("recipe"), TIDY("shopping") }
+    enum class Ask(val label: String) {
+        SEARCH("search"), RECIPE("recipe"), TIDY("shopping"), TRANSLATE("translation"), IDEAS("ideas")
+    }
 
     private fun schemaOf(ask: Ask): Map<String, Any> = when (ask) {
         Ask.SEARCH -> searchSchema
         Ask.RECIPE -> recipeSchema
         Ask.TIDY -> tidySchema
+        Ask.TRANSLATE -> translationSchema
+        Ask.IDEAS -> ideasSchema
     }
 
     /** Paysage, plus large que haut comme la photo de la fiche ; une des tailles nommées par l'API. */
@@ -299,6 +324,18 @@ object AiProtocol {
     const val RECIPE_TOKENS = 12000
     /** Une liste de [ShopTidy.MAX_LINES] lignes revient en 2000 jetons environ ; le reste est de la marge pour la réflexion. */
     const val TIDY_TOKENS = 6000
+    /** Une longue recette fait 3000 jetons de texte ; le reste est de la marge pour la réflexion. */
+    const val TRANSLATE_TOKENS = 12000
+    const val IDEAS_TOKENS = 4000
+
+    /** Plafond de sortie de [ask] ; [searchTokens] : celui d'une recherche, selon que le modèle réfléchit ou non. */
+    private fun outputCap(ask: Ask, searchTokens: Int): Int = when (ask) {
+        Ask.SEARCH -> searchTokens
+        Ask.RECIPE -> RECIPE_TOKENS
+        Ask.TIDY -> TIDY_TOKENS
+        Ask.TRANSLATE -> TRANSLATE_TOKENS
+        Ask.IDEAS -> IDEAS_TOKENS
+    }
 
     /**
      * Effort de réflexion : aucun pour comprendre une recherche, quand le modèle l'accepte. gpt-6.2-sol refuse
@@ -312,12 +349,7 @@ object AiProtocol {
 
     fun responseRequest(model: String, instructions: String, input: String, ask: Ask): String = Json.write(mapOf(
         "model" to model, "instructions" to instructions, "input" to input, "store" to false,
-        "max_output_tokens" to when {
-            ask == Ask.RECIPE -> RECIPE_TOKENS
-            ask == Ask.TIDY -> TIDY_TOKENS
-            reasoningEffort(model, false) == "none" -> SEARCH_TOKENS
-            else -> SEARCH_REASONING_TOKENS
-        },
+        "max_output_tokens" to outputCap(ask, if (reasoningEffort(model, false) == "none") SEARCH_TOKENS else SEARCH_REASONING_TOKENS),
         // Seule la recherche se passe de réflexion : dire ce qui va ensemble sur une liste en demande un peu.
         "reasoning" to mapOf("effort" to reasoningEffort(model, ask != Ask.SEARCH)),
         "text" to mapOf("format" to mapOf("type" to "json_schema", "name" to ask.label,
@@ -334,11 +366,7 @@ object AiProtocol {
      */
     fun anthropicRequest(model: String, instructions: String, input: String, ask: Ask): String = Json.write(mapOf(
         "model" to model,
-        "max_tokens" to when (ask) {
-            Ask.RECIPE -> RECIPE_TOKENS
-            Ask.TIDY -> TIDY_TOKENS
-            Ask.SEARCH -> SEARCH_REASONING_TOKENS
-        },
+        "max_tokens" to outputCap(ask, SEARCH_REASONING_TOKENS),
         "system" to instructions,
         "messages" to listOf(mapOf("role" to "user", "content" to input)),
         "output_config" to mapOf("effort" to "low",
@@ -358,16 +386,17 @@ object AiProtocol {
 
     /**
      * Le motif d'un refus, sous les formes des services : OpenAI ({"error":{code,param,message}}), Anthropic
-     * ({"error":{type,message}}) et Mistral
+     * ({"error":{type,message}}), Google ({"error":{code,message,status}}, parfois seul dans une liste) et Mistral
      * ({"message","type","param","code"}, {"detail":"…"} ou {"detail":[{"loc","msg","type"}]}).
      */
     private class Refusal(val code: String, val param: String, val message: String)
 
     private fun refusal(raw: String): Refusal? {
-        val root = try { Json.parse(raw) as? Map<*, *> } catch (_: Exception) { null } ?: return null
+        val root = try { Json.parse(raw).let { (it as? List<*>)?.firstOrNull() ?: it } as? Map<*, *> } catch (_: Exception) { null } ?: return null
         fun word(v: Any?) = when (v) { is String -> v.trim(); is Long -> v.toString(); else -> "" }
         val error = root["error"] as? Map<*, *>
-        if (error != null) return Refusal(word(error["code"]).ifEmpty { word(error["type"]) }, word(error["param"]), word(error["message"]))
+        // Google répète le code HTTP dans « code » et met le motif dans « status ».
+        if (error != null) return Refusal(word(error["status"]).ifEmpty { word(error["code"]) }.ifEmpty { word(error["type"]) }, word(error["param"]), word(error["message"]))
         val detail = root["detail"]
         if (detail is String) return Refusal("", "", detail.trim())
         val first = (detail as? List<*>)?.firstOrNull() as? Map<*, *>
@@ -378,11 +407,11 @@ object AiProtocol {
     }
 
     /**
-     * Tout ce qui ressemble à une clé : « sk-… » d'OpenAI et d'Anthropic, et toute longue suite de lettres et de chiffres
-     * (clé Mistral). Un nom de modèle, avec ses tirets, reste lisible.
+     * Tout ce qui ressemble à une clé : « sk-… » d'OpenAI et d'Anthropic, « AIza… » et « AQ.… » de Google, et toute longue
+     * suite de lettres et de chiffres (clé Mistral). Un nom de modèle, avec ses tirets, reste lisible.
      */
     private fun withoutKeys(text: String): String =
-        text.replace(Regex("sk-[A-Za-z0-9_*.\\-]{3,}"), "sk-…").replace(Regex("[A-Za-z0-9]{24,}"), "…")
+        text.replace(Regex("sk-[A-Za-z0-9_*.\\-]{3,}"), "sk-…").replace(Regex("(AIza|AQ\\.)[A-Za-z0-9_\\-]{8,}"), "…").replace(Regex("[A-Za-z0-9]{24,}"), "…")
 
     /**
      * Ce que le service dit d'une demande refusée : code, champ en cause, message, sans rien de la demande.
@@ -407,18 +436,30 @@ object AiProtocol {
      * 402 est un refus de facturation (chez Mistral, code 2314 : compte sans usage de l'API inclus ni payé) ;
      * 403, une clé valable mais un modèle ou un compte non autorisé.
      */
-    fun refusalText(status: Int, provider: String, raw: String): String {
-        val head = when (status) {
+    fun refusalText(status: Int, provider: String, raw: String, free: Boolean = false): String {
+        val refused = keyRefused(status, raw)
+        val head = when (if (refused) 401 else status) {
             401 -> tr("%s a refusé la clé API.", provider)
             402 -> tr("%s refuse la demande : l'usage de l'API n'est pas activé ou payé pour ce compte.", provider)
             403 -> tr("%s refuse l'accès : modèle ou compte non autorisé.", provider)
-            429 -> tr("Quota IA atteint. Vérifiez votre crédit %s.", provider)
+            429 -> if (free) tr("Limite de demandes atteinte chez %s. Réessayez dans une minute, ou demain.", provider)
+                else tr("Quota IA atteint. Vérifiez votre crédit %s.", provider)
             else -> tr("Erreur du service IA (%d).", status)
         }
         // Une clé refusée : rien du corps, qui peut en répéter un morceau.
-        val said = if (status == 401) "" else errorSummary(raw).take(140)
+        val said = if (refused) "" else errorSummary(raw).take(140)
         return if (said.isEmpty()) head else "$head\n$said"
     }
+
+    /** La clé elle-même est refusée : 401, ou chez Google un 400 qui le dit dans son message. */
+    fun keyRefused(status: Int, raw: String): Boolean = status == 401 ||
+        status == 400 && Regex("valid API key|API key not valid|API key expired|API_KEY_INVALID", RegexOption.IGNORE_CASE).containsMatchIn(raw)
+
+    /**
+     * L'effort envoyé avec une demande « chat/completions » : celui de Mistral, ou « low » pour Gemini, dont la
+     * réflexion ne se coupe pas et compte dans la réponse.
+     */
+    private fun chatEffort(model: String): String? = if (model.startsWith("gemini-")) "low" else mistralEffort(model)
 
     /**
      * Effort de réflexion pour Mistral : aucun pour le petit modèle, « low » pour Large ; rien quand
@@ -431,13 +472,13 @@ object AiProtocol {
     }
 
     /**
-     * Les façons de poser la même demande à Mistral, de la plus stricte à la plus tolérante : (schéma imposé,
+     * Les façons de poser la même demande à Mistral ou à Gemini (même forme), de la plus stricte à la plus tolérante : (schéma imposé,
      * effort de réflexion envoyé). Un refus de forme (400, 404, 422) fait passer à la suivante : le service a
      * répondu 404 « no Route matched » au petit modèle avec l'effort « none » (robot, 22/12/2026), et sa
      * prise en charge de « anyOf » dans un schéma imposé n'est pas documentée.
      */
     fun mistralVariants(model: String): List<Pair<Boolean, Boolean>> =
-        if (mistralEffort(model) != null) listOf(true to true, true to false, false to false) else listOf(true to false, false to false)
+        if (chatEffort(model) != null) listOf(true to true, true to false, false to false) else listOf(true to false, false to false)
 
     /** Ces refus-là tiennent à la forme de la demande : une autre forme peut passer. Les autres sont définitifs. */
     fun mistralRetryable(status: Int): Boolean = status == 400 || status == 404 || status == 422
@@ -452,7 +493,8 @@ object AiProtocol {
         val ids = LinkedHashSet<String>()
         for (item in list) {
             val m = item as? Map<*, *> ?: continue
-            (m["id"] as? String)?.let { ids += it }
+            // Google écrit « models/gemini-… » dans sa liste, et « gemini-… » dans une demande.
+            (m["id"] as? String)?.let { ids += it.removePrefix("models/") }
             (m["aliases"] as? List<*>)?.forEach { a -> (a as? String)?.let { ids += it } }
         }
         return ids
@@ -487,7 +529,7 @@ object AiProtocol {
     }
 
     /**
-     * Demande à l'API de conversation de Mistral. [strict] : le schéma est imposé par l'API ; sinon (schéma
+     * Demande à l'API de conversation de Mistral, ou à celle de Google, de même forme. [strict] : le schéma est imposé par l'API ; sinon (schéma
      * refusé par le service) la réponse est seulement du JSON, et le schéma est donné dans les consignes.
      * Dans les deux cas la réponse repasse par [parseSearch], [parseRecipe] ou [parseTidy], qui n'acceptent rien d'autre.
      */
@@ -498,18 +540,13 @@ object AiProtocol {
     fun mistralChatRequest(model: String, instructions: String, input: String, ask: Ask, strict: Boolean,
                            withEffort: Boolean = true): String {
         val schema = schemaOf(ask)
-        val effort = if (withEffort) mistralEffort(model) else null
+        val effort = if (withEffort) chatEffort(model) else null
         val system = if (strict) instructions else instructions +
             "\nAnswer with one JSON object only, without any other text. It must match this JSON schema exactly:\n" + Json.write(schema)
         val body = linkedMapOf<String, Any?>(
             "model" to model,
             "messages" to listOf(mapOf("role" to "system", "content" to system), mapOf("role" to "user", "content" to input)),
-            "max_tokens" to when {
-                ask == Ask.RECIPE -> RECIPE_TOKENS
-                ask == Ask.TIDY -> TIDY_TOKENS
-                effort == "none" -> SEARCH_TOKENS
-                else -> SEARCH_REASONING_TOKENS
-            },
+            "max_tokens" to outputCap(ask, if (effort == "none") SEARCH_TOKENS else SEARCH_REASONING_TOKENS),
             "response_format" to if (strict) mapOf("type" to "json_schema", "json_schema" to mapOf(
                 "name" to ask.label, "strict" to true, "schema" to schema))
             else mapOf("type" to "json_object"),
@@ -518,7 +555,7 @@ object AiProtocol {
         return Json.write(body)
     }
 
-    /** Le texte de la réponse de Mistral : une chaîne, ou une liste de morceaux dont seuls les « text » comptent. */
+    /** Le texte de la réponse de Mistral ou de Gemini : une chaîne, ou une liste de morceaux dont seuls les « text » comptent. */
     fun mistralChatText(raw: String): String {
         val choice = Json.parse(raw).obj()["choices"].list().firstOrNull()?.obj() ?: error("choices")
         // Une réponse coupée (« length ») ou interrompue n'est jamais lue à moitié.

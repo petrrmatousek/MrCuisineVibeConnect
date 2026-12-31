@@ -13,15 +13,15 @@ class ThemeCatalogTest {
     @After fun resetLanguage() { I18n.current = I18n.FRENCH }
 
     @Test fun stableIdsAndFallback() {
-        assertEquals(listOf("original", "light", "flat-dark", "christmas", "soft-classic", "red-light", "red-dark"), ThemePalettes.all.map { it.id })
+        assertEquals(listOf("original", "light", "flat-dark", "christmas", "soft-classic", "red-light", "red-dark", "clean-dark", "clean-light"), ThemePalettes.all.map { it.id })
         assertSame(ThemePalettes.original, ThemePalettes.resolve("missing"))
     }
 
     @Test fun translatedNamesAreResolvedAtDisplayTime() {
         val expected = mapOf(
-            "fr" to listOf("Toque original", "Clair", "Sombre uni", "Noël", "Classique doux", "Rouge clair", "Rouge sombre"),
-            "en" to listOf("Toque Original", "Light", "Flat Dark", "Christmas", "Soft Classic", "Light Red", "Dark Red"),
-            "es" to listOf("Toque original", "Claro", "Oscuro plano", "Navidad", "Clásico suave", "Rojo claro", "Rojo oscuro"),
+            "fr" to listOf("Toque original", "Clair", "Sombre uni", "Noël", "Classique doux", "Rouge clair", "Rouge sombre", "Épuré sombre", "Épuré clair"),
+            "en" to listOf("Toque Original", "Light", "Flat Dark", "Christmas", "Soft Classic", "Light Red", "Dark Red", "Clean Dark", "Clean Light"),
+            "es" to listOf("Toque original", "Claro", "Oscuro plano", "Navidad", "Clásico suave", "Rojo claro", "Rojo oscuro", "Sobrio oscuro", "Sobrio claro"),
         )
         for ((code, names) in expected) {
             I18n.current = if (code == "fr") I18n.FRENCH else
@@ -59,14 +59,15 @@ class ThemeCatalogTest {
 
     /** Accent rouge : le bouton d'arrêt ne ressemble jamais au bouton Démarrer. */
     @Test fun redThemesKeepStopApartFromStart() {
-        for (t in listOf(ThemePalettes.redLight, ThemePalettes.redDark)) {
+        val red = listOf(ThemePalettes.redLight, ThemePalettes.redDark, ThemePalettes.cleanDark, ThemePalettes.cleanLight)
+        for (t in red) {
             assertTrue(t.id, ColourWheel.contrast(t.accent, t.onAccent) >= 4.5)
             assertTrue(t.id, ColourWheel.contrast(t.stop, t.onStop) >= 4.5)
             assertTrue(t.id, ColourWheel.contrast(t.stop, t.accent) >= 2.0)
             assertTrue(t.id, ColourWheel.contrast(t.stop, t.surface) >= 4.5)
         }
         // Ailleurs, l'arrêt garde sa couleur d'alerte.
-        for (t in ThemePalettes.all - ThemePalettes.redLight - ThemePalettes.redDark) assertEquals(t.danger, t.stop)
+        for (t in ThemePalettes.all - red.toSet()) assertEquals(t.danger, t.stop)
         assertEquals(0xFFB61E39.toInt(), ThemePalettes.redLight.accent)
     }
 

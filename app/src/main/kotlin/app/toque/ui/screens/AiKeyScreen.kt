@@ -161,6 +161,9 @@ internal class AiKeyScreen(a: MainActivity, private val provider: AiProvider = A
         right.addView(typing, Ui.lp(Ui.MATCH, Ui.WRAP, t = 14))
         right.addView(Ui.text(c, tr("La clé est chiffrée sur ce robot et n'est envoyée qu'à %s.", provider.label), 15f, Ui.TEXT2)
             .apply { setLineSpacing(0f, 1.15f) }, Ui.lp(t = 10, l = 6))
+        if (provider === AiProviders.GEMINI) right.addView(Ui.text(c,
+            tr("Clé gratuite à créer sur %s. Le nombre de demandes gratuites est limité ; n'écrivez rien de personnel dans vos demandes.", "aistudio.google.com/apikey"), 15f, Ui.TEXT2)
+            .apply { setLineSpacing(0f, 1.15f) }, Ui.lp(t = 6, l = 6))
         scroll = Ui.scroll(c, right)
         root.addView(scroll, LinearLayout.LayoutParams(0, Ui.MATCH, 1f))
         return root

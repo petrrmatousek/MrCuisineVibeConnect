@@ -57,6 +57,8 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
     private var wokeMs = 0L
     /** Cette veille est une extinction totale (base en veille, rétroéclairage à 0). */
     private var wasDeepSleep = false
+    /** Cette veille éteint tout l'écran en endormant Android (Smart C1, voir [ScreenPower]). */
+    private var wasScreenOff = false
     /** Dernière sortie d'extinction totale : l'appui de molette qui l'a faite peut encore endormir Android. */
     private var deepWokeMs = -DEEP_WAKE_GRACE_MS
     /** Ce réveil laisse Android rallumer l'écran : Toque n'écrit le rétroéclairage qu'après lui (voir [systemSleeps]). */
@@ -73,6 +75,9 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
     private val backlightExec = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     val asleep: Boolean get() = view != null
+
+    /** L'écran est éteint par Toque : son activité s'arrête, mais continue de suivre la base comme en veille. */
+    val screenOff: Boolean get() = asleep && wasScreenOff
 
     /** L'écran a baissé sa luminosité pendant un programme, sans passer au noir. */
     var dimmed = false
@@ -170,6 +175,11 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
         return true
     }
 
+    /** Android est rallumé (molette, doigt) alors que Toque avait éteint l'écran : le même geste ne lance rien. */
+    fun systemWoke() {
+        if (screenOff) onInput()
+    }
+
     private fun relightIn(delayMs: Long) {
         relightPending = true
         main.removeCallbacks(relight)
@@ -252,7 +262,9 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
         dimmed = false
         // Extinction totale (#74) : seulement au repos, sur un Connect relié à sa vraie base. Un minuteur de
         // cuisine qui court la retient : écran éteint, on ne le verrait plus ; il reste donc sur l'écran noir.
-        wasDeepSleep = deepSleepAllowed() && !a.snapshot.busy && Timers.of(a).running.isEmpty()
+        val rest = !a.snapshot.busy && Timers.of(a).running.isEmpty()
+        wasDeepSleep = deepSleepAllowed() && rest
+        wasScreenOff = screenOffAllowed(a.prefs) && rest && a.inFront
         // Un rétroéclairage encore à remettre l'est d'abord : les écritures restent dans l'ordre.
         if (relightPending) {
             main.removeCallbacks(relight)
@@ -262,6 +274,13 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
             a.machine.setStandby(true)
             backlightOff()
             KnobLight.start(Rgb(0, 0, 0))
+            return
+        }
+        if (wasScreenOff) {
+            brightness(0.02f)
+            // Écran éteint : la molette aussi, quel que soit son réglage de veille (elle reste le bouton qui réveille).
+            KnobLight.start(Rgb(0, 0, 0))
+            ScreenPower.off(a.applicationContext)
             return
         }
         val b = Ui.vertical(a, Gravity.CENTER_HORIZONTAL)
@@ -325,6 +344,12 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
                 knobWake -> relightIn(RELIGHT_KNOB_WAIT_MS)
                 else -> backlightOn()
             }
+        }
+        if (wasScreenOff) {
+            wasScreenOff = false
+            // Un geste pendant qu'Android s'endort : il finit de s'endormir, puis est rallumé (voir [systemSleeps]).
+            deepWokeMs = SystemClock.uptimeMillis()
+            ScreenPower.on(a.applicationContext)
         }
         brightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
         KnobLight.stop()
@@ -448,6 +473,10 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
         private const val RELIGHT_KNOB_WAIT_MS = 300L
         /** Le gris des minuteurs de cuisine sur l'écran de veille, celui de l'étape au-dessus du décompte. */
         private const val TIMER_TEXT = 0xFF8A9099.toInt()
+
+        /** Écran entièrement éteint au repos : réglé, sur un Smart C1 relié à sa vraie base (il faut être root). */
+        fun screenOffAllowed(p: Prefs): Boolean =
+            p.screenOff && RobotProfiles.active === RobotProfiles.MC_SMART_R818 && p.mode == Prefs.Mode.HARDWARE
 
         /** Au repos, minutes sans geste avant l'écran noir avec l'heure ; 0 : jamais. */
         val REST_AFTER = listOf(0, 2, 5, 10, 15, 30)

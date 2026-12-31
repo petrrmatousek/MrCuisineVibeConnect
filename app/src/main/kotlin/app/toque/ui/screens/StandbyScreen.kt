@@ -47,7 +47,7 @@ class StandbyScreen(a: MainActivity) : Screen(a) {
         fun after(m: Int) = if (m == 0) tr("Jamais") else tr("%d min", m)
 
         val rest = block(tr("Au repos"))
-        rest.addView(row(tr("Mise en veille après"), tr("Écran noir avec l'heure."), pills(Standby.REST_AFTER, p.standbyMinutes, ::after) {
+        rest.addView(row(tr("Mise en veille après"), if (Standby.screenOffAllowed(p)) tr("Écran entièrement éteint.") else tr("Écran noir avec l'heure."), pills(Standby.REST_AFTER, p.standbyMinutes, ::after) {
             p.standbyMinutes = it
             render()
         }))

@@ -11,6 +11,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.toque.ai.AiImages
+import app.toque.ai.AiClient
 import app.toque.ai.AiSettings
 import app.toque.companion.RobotCompanion
 import app.toque.core.ai.AiRecipes
@@ -113,6 +114,7 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
         else if (community) byline += if (recipe.author.isNotBlank()) tr("Communauté toqueapp.org · par %s", recipe.author) else tr("Communauté toqueapp.org")
         else if (recipe.author.isNotBlank()) byline += tr("Par %s", authorName(recipe.author))
         if (recipe.aiAssisted) byline += tr("Générée par IA")
+        if (recipe.aiAssisted && recipe.source == RecipeSource.USER && recipe.author.isNotBlank()) byline += tr("D'après %s", recipe.author)
         // Recette de la communauté : sa langue seulement si ce n'est pas celle de l'interface.
         if (recipe.language.isNotBlank() && !(community && recipe.language.substringBefore('-') == I18n.code.substringBefore('-')))
             byline += tr("Recette en %s", java.util.Locale.forLanguageTag(recipe.language).getDisplayLanguage(I18n.locale))
@@ -122,7 +124,7 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
             left.addView(Ui.ellipsize(Ui.text(c, line, 16f, Ui.TEXT2)), Ui.lp(t = if (i == 0) 10 else 2))
         }
         // Recette perso, compte toqueapp.org relié : où elle en est sur le site ; toucher pour choisir.
-        if (recipe.source == RecipeSource.USER && !recipe.aiAssisted) SitePublish.status(a, recipe)?.let { line ->
+        if (recipe.source == RecipeSource.USER) SitePublish.status(a, recipe)?.let { line ->
             val t = Ui.ellipsize(Ui.text(c, line, 16f, Ui.ACCENT_INK))
             t.setPadding(0, Ui.u(6), 0, Ui.u(6))
             t.isClickable = true
@@ -200,6 +202,9 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
             change.addView(Ui.button(c, tr("Modifier par le texte"), Ui.Style.GHOST, Icon.Kind.EDIT, height = 52, textSize = 17f, padH = 12) {
                 a.push(AiRequestScreen(a, "", original = shown, target = aiTarget()))
             }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+            if (translatable()) change.addView(Ui.button(c, tr("Traduire"), Ui.Style.GHOST, Icon.Kind.GLOBE, height = 52, textSize = 17f, padH = 12) {
+                a.push(TranslateScreen(a, shown))
+            }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { leftMargin = Ui.u(8) })
             card.addView(change, Ui.lp(t = 8))
         }
         root.addView(card, LinearLayout.LayoutParams(0, Ui.MATCH, 0.58f))
@@ -781,6 +786,13 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
             tr("Créer l'image"), icon = Icon.Kind.BOLT) {
             a.app.recipes.get(recipe.id)?.let { AiImages.generate(a, it) }
         }
+    }
+
+    /** Écrite dans une autre langue que celle des recettes IA ; Mealie et Tandoor ne disent pas la leur : proposé d'office. */
+    private fun translatable(): Boolean {
+        val from = recipe.language.ifBlank { I18n.code }.substringBefore('-')
+        return from != AiClient.recipeLanguage(c).substringBefore('-') ||
+            (recipe.language.isBlank() && (recipe.source == RecipeSource.MEALIE || recipe.source == RecipeSource.TANDOOR))
     }
 
     /** La recette enregistrée que la proposition IA pourra remplacer : une recette perso seulement. */

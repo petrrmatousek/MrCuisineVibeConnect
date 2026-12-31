@@ -180,7 +180,8 @@ object Ui {
             // dont elle est le masque (voir pressable) éclaire un carré au lieu du bouton arrondi.
             setCornerRadius(uf(radius))
             setColor(color)
-            if (strokeWidth > 0) setStroke(u(strokeWidth), strokeColor)
+            // Un thème sans cadres garde ceux qui disent quelque chose (choix, alerte), pas les traits de contour.
+            if (strokeWidth > 0 && (theme.outlined || strokeColor != STROKE)) setStroke(u(strokeWidth), strokeColor)
         }
 
     /** Moulded edge with a few translucent native shapes: no bitmap blur or per-frame work.
@@ -352,7 +353,7 @@ object Ui {
         row.minimumHeight = u(height)
         row.setPadding(u(padH), 0, u(padH), 0)
         val base = if (theme.raisedControls && style == Style.SECONDARY) reliefSurface(height / 2f)
-            else if (style == Style.GHOST) round(Color.TRANSPARENT, height / 2f, STROKE, 1.5f) else round(bg, height / 2f)
+            else if (style == Style.GHOST) round(if (theme.outlined) Color.TRANSPARENT else SURFACE2, height / 2f, STROKE, 1.5f) else round(bg, height / 2f)
         row.background = pressable(base, height / 2f)
         if (theme.raisedControls && style == Style.SECONDARY) row.elevation = uf(2f)
         if (icon != null) {
@@ -507,6 +508,42 @@ object Ui {
         return t
     }
 
+    /** Fond du segment choisi : blanc sur le clair, un gris plus vif que la piste sur le sombre. */
+    private fun segmentOn(): Int {
+        if (light) return SURFACE
+        fun up(ch: Int): Int { val v = (SURFACE3 shr ch) and 0xFF; return (v + (255 - v) * 18 / 100) shl ch }
+        return (0xFF shl 24) or up(16) or up(8) or up(0)
+    }
+
+    /** Un segment de [segments] : le choix en cours est une pastille posée sur la piste. */
+    fun paintSegment(t: TextView, on: Boolean) {
+        t.setTextColor(if (on) TEXT else TEXT2)
+        t.background = pressable(round(if (on) segmentOn() else Color.TRANSPARENT, 14f), 14f)
+        t.isSelected = on
+    }
+
+    /** La piste d'un choix à segments. */
+    fun segmentTrack(row: LinearLayout) {
+        row.background = round(SURFACE2, 18f)
+        row.setPadding(u(4), u(4), u(4), u(4))
+    }
+
+    /** Choix entre deux à quatre valeurs, sur une seule piste ; [selected] est l'indice en cours. */
+    fun segments(c: Context, labels: List<String>, selected: Int, onPick: (Int) -> Unit): LinearLayout {
+        val row = horizontal(c)
+        segmentTrack(row)
+        for ((i, label) in labels.withIndex()) {
+            val t = text(c, label, 17f, TEXT, MEDIUM)
+            t.gravity = Gravity.CENTER
+            t.setPadding(u(15), 0, u(15), 0)
+            t.isClickable = true
+            t.setOnClickListener { onPick(i) }
+            paintSegment(t, i == selected)
+            row.addView(t, LinearLayout.LayoutParams(WRAP, u(44)))
+        }
+        return row
+    }
+
     /**
      * Ligne de réglage à interrupteur : [label] à gauche, à droite une piste arrondie dont la pastille
      * est à gauche (non) ou à droite (oui). Toute la ligne se touche.
@@ -517,11 +554,13 @@ object Ui {
         var state = initial
         val sw = FrameLayout(c)
         val knob = View(c)
-        sw.addView(knob, flp(u(34), u(34), Gravity.CENTER_VERTICAL))
-        sw.setPadding(u(5), 0, u(5), 0)
+        sw.addView(knob, flp(u(32), u(32), Gravity.CENTER_VERTICAL))
+        sw.setPadding(u(3), 0, u(3), 0)
+        // Pastille blanche, un peu en relief, sur une piste de la couleur choisie quand c'est oui.
+        knob.background = round(Color.WHITE, 16f)
+        knob.elevation = uf(2f)
         fun paint() {
-            sw.background = round(if (state) ACCENT else SURFACE3, 22f, if (state) ACCENT else STROKE, 1f)
-            knob.background = round(if (state) ON_ACCENT else TEXT2, 17f)
+            sw.background = round(if (state) ACCENT else if (light) STROKE else SURFACE3, 19f)
             (knob.layoutParams as FrameLayout.LayoutParams).gravity =
                 Gravity.CENTER_VERTICAL or (if (state) Gravity.END else Gravity.START)
             knob.requestLayout()
@@ -532,7 +571,7 @@ object Ui {
         sw.setOnClickListener(flip)
         row.setOnClickListener(flip)
         row.minimumHeight = u(52)
-        row.addView(sw, LinearLayout.LayoutParams(u(76), u(44)).apply { leftMargin = u(14) })
+        row.addView(sw, LinearLayout.LayoutParams(u(64), u(38)).apply { leftMargin = u(14) })
         return row
     }
 

@@ -56,6 +56,11 @@ abstract class Screen(val a: MainActivity) {
     open fun canLeave(proceed: () -> Unit): Boolean = true
     /** Empêche la mise en veille tant que cet écran est affiché (balance). */
     open val keepAwake: Boolean get() = false
+    /**
+     * L'écran montre lui-même ce programme et porte ses boutons (Pause, Stop, OK) : la barre du bas ne le répète pas.
+     * Elle revient dès qu'une fenêtre, une alarme ou le clavier couvre l'écran, et sur tous les autres écrans.
+     */
+    open fun controlsJob(s: Snapshot): Boolean = false
     /** Une recette guidée affichée attend un geste de la personne : l'anneau de la molette passe au vert. */
     open val cookWaiting: Boolean get() = false
 }
@@ -458,6 +463,13 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
     private val warmBtn: LinearLayout
     private val faultText = Ui.text(a, "", 19f, Ui.TEXT, Ui.MEDIUM)
     private var last: Snapshot? = null
+    /** L'écran affiché porte lui-même les boutons du programme ([Screen.controlsJob]) ; jamais pour une alerte. */
+    var yielded = false
+        set(v) {
+            if (v == field) return
+            field = v
+            last?.let { showFor(it) }
+        }
     /** Fin de l'appui Turbo en cours (horloge [SystemClock.uptimeMillis]), 0 hors Turbo. */
     private var turboEndsAt = 0L
     /** Secondes affichées pendant le Turbo (-1 : rien) : le texte ne change qu'avec elles, pas à chaque image. */
@@ -523,25 +535,18 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
     }
 
     private fun onPause() {
-        val s = last ?: return
-        if (s.state == JobState.PAUSED) {
-            a.machine.resume(s.hotBlendConfirmed) { v ->
-                if (!v.ok && v.has(app.toque.core.machine.SafetyPolicy.HOT_BLEND)) {
-                    val q = if (app.toque.core.robot.RobotProfiles.active.capabilities.measuresTemperature) tr("Le bol est à %d °C. Reprendre le mixage ?", s.actualTempC)
-                        else tr("Ce robot ne mesure pas toujours la température du bol : Toque considère le contenu comme chaud. Reprendre le mixage ?")
-                    a.confirmForJob(tr("Contenu chaud"), q, tr("Reprendre")) {
-                        a.machine.resume(true) { a.refusal(it) }
-                    }
-                } else a.refusal(v)
-            }
-        } else a.machine.pause { a.refusal(it) }
+        a.pauseOrResume(last ?: return)
+    }
+
+    private fun showFor(s: Snapshot) {
+        visibility = if (shownFor(s) && (s.hasFault || !yielded)) View.VISIBLE else View.GONE
     }
 
     fun update(s: Snapshot) {
         last = s
         val st = s.state
         val showJob = s.jobActive || s.turboActive
-        visibility = if (shownFor(s)) View.VISIBLE else View.GONE
+        showFor(s)
         faultRow.visibility = if (s.hasFault) View.VISIBLE else View.GONE
         jobRow.visibility = if (!s.hasFault && showJob) View.VISIBLE else View.GONE
         if (s.hasFault || !s.turboActive) stopTurboCountdown()
@@ -565,29 +570,8 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
             return
         }
         Ui.setText(label, s.jobLabel)
-        Ui.setText(state, when (st) {
-            JobState.STARTING -> if (s.elapsedMs == 0L) tr("Démarrage…") else tr("Reprise…")
-            // Vapeur : la durée affichée est celle de la cuisson qui suivra, elle ne décompte pas encore ;
-            // le préchauffage montre où en est le bol (idée de #156, captn3m0du74).
-            JobState.RUNNING -> if (s.preheating) tr("Préchauffage · %s", s.bowlTempText(app.toque.core.robot.RobotProfiles.active.capabilities))
-                else if (cleaningHeat(s)) tr("Préchauffage · %s", s.bowlTempText(app.toque.core.robot.RobotProfiles.active.capabilities))
-                else if (s.waitingStop) tr("Changement de sens…") else if (s.phaseCount > 1) tr("En cours · phase %d/%d", s.phaseIndex + 1, s.phaseCount) else tr("En cours")
-            JobState.STOPPING -> tr("Arrêt du moteur…")
-            JobState.PAUSED -> when (s.pauseReason) {
-                "LID" -> tr("Pause : couvercle ouvert")
-                "SAFETY" -> tr("Interrompu par sécurité")
-                else -> tr("En pause")
-            }
-            JobState.FINISHED -> tr("Terminé")
-            JobState.ABORTED -> s.endReason
-            null -> ""
-        })
-        val stCol = when (st) {
-            JobState.PAUSED -> Ui.WARN
-            JobState.FINISHED -> Ui.OK
-            JobState.ABORTED -> Ui.DANGER
-            else -> Ui.TEXT2
-        }
+        Ui.setText(state, stateText(s))
+        val stCol = stateColor(st)
         if (state.currentTextColor != stCol) state.setTextColor(stCol)
         Ui.setText(time, if (st == JobState.FINISHED) "00:00" else Ui.clock(s.remainingMs))
         // Seulement quand le temps décompte vraiment : pas pendant un préchauffage, une pause ou un arrêt.
@@ -606,13 +590,9 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
         val dirVis = if (s.jobReverse && s.jobKind == "MANUAL") View.VISIBLE else View.GONE
         if (dirChip.visibility != dirVis) dirChip.visibility = dirVis
         val ended = st == JobState.FINISHED || st == JobState.ABORTED
-        // Pas pendant une recette guidée : la suite est à l'écran, et sa fin propose de garder au chaud.
-        val warm = st == JobState.FINISHED && s.jobKind == "MANUAL" && s.jobTempC >= app.toque.core.recipes.KEEP_WARM_FROM_C && !a.guiding
+        val warm = offersKeepWarm(s, a.guiding)
         setButtons(running = st != JobState.PAUSED, ended = ended, turbo = false, preheating = s.preheating, warm = warm)
     }
-
-    /** Nettoyage long (Smart) : l'eau chauffe, le temps affiché (le brassage) attend. */
-    private fun cleaningHeat(s: Snapshot) = s.jobProgram == app.toque.core.protocol.SmartProgram.NETTOYAGE_CHAUFFE.name
 
     /** « fin 19:42 » : l'heure du robot plus [remainingMs] ; rien sans temps restant ou avec une horloge pas réglée. */
     private fun showEnd(remainingMs: Long) {
@@ -683,7 +663,43 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
         /** Hauteur de la barre affichée, espace du bas compris. */
         const val HEIGHT = BUTTON + 2 * INSET + BOTTOM_GAP
 
+        /** Nettoyage long (Smart) : l'eau chauffe, le temps affiché (le brassage) attend. */
+        private fun cleaningHeat(s: Snapshot) = s.jobProgram == app.toque.core.protocol.SmartProgram.NETTOYAGE_CHAUFFE.name
+
+        /** Où en est le programme, en quelques mots (« En cours », « En pause », « Terminé »…). */
+        fun stateText(s: Snapshot): String = when (s.state) {
+            JobState.STARTING -> if (s.elapsedMs == 0L) tr("Démarrage…") else tr("Reprise…")
+            // Vapeur : la durée affichée est celle de la cuisson qui suivra, elle ne décompte pas encore ;
+            // le préchauffage montre où en est le bol (idée de #156, captn3m0du74).
+            JobState.RUNNING -> if (s.preheating) tr("Préchauffage · %s", s.bowlTempText(app.toque.core.robot.RobotProfiles.active.capabilities))
+                else if (cleaningHeat(s)) tr("Préchauffage · %s", s.bowlTempText(app.toque.core.robot.RobotProfiles.active.capabilities))
+                else if (s.waitingStop) tr("Changement de sens…") else if (s.phaseCount > 1) tr("En cours · phase %d/%d", s.phaseIndex + 1, s.phaseCount) else tr("En cours")
+            JobState.STOPPING -> tr("Arrêt du moteur…")
+            JobState.PAUSED -> when (s.pauseReason) {
+                "LID" -> tr("Pause : couvercle ouvert")
+                "SAFETY" -> tr("Interrompu par sécurité")
+                else -> tr("En pause")
+            }
+            JobState.FINISHED -> tr("Terminé")
+            JobState.ABORTED -> s.endReason
+            null -> ""
+        }
+
+        fun stateColor(st: JobState?): Int = when (st) {
+            JobState.PAUSED -> Ui.WARN
+            JobState.FINISHED -> Ui.OK
+            JobState.ABORTED -> Ui.DANGER
+            else -> Ui.TEXT2
+        }
+
         /** La barre est affichée pour [s] : un programme (même terminé, jusqu'à « OK »), Turbo ou une alerte. */
         fun shownFor(s: Snapshot): Boolean = s.jobActive || s.turboActive || s.hasFault
+
+        /**
+         * Fin d'une cuisson manuelle chaude : proposer de garder au chaud. Pas pendant une recette guidée :
+         * la suite est à l'écran, et sa fin le propose déjà.
+         */
+        fun offersKeepWarm(s: Snapshot, guiding: Boolean): Boolean = s.state == JobState.FINISHED && s.jobKind == "MANUAL" &&
+            s.jobTempC >= app.toque.core.recipes.KEEP_WARM_FROM_C && !guiding
     }
 }

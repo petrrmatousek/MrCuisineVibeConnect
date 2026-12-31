@@ -69,7 +69,7 @@ class ThemePaletteTest {
     }
 
     @Test fun redThemesStayReadableOnEverySurface() {
-        for (theme in listOf(ThemePalettes.redLight, ThemePalettes.redDark)) {
+        for (theme in listOf(ThemePalettes.redLight, ThemePalettes.redDark, ThemePalettes.cleanDark, ThemePalettes.cleanLight)) {
             Ui.setTheme(theme.id)
             assertEquals(theme.accent, Ui.ACCENT)
             for (back in listOf(theme.bg, theme.surface, theme.surface2, theme.surface3) + theme.bgGradient)

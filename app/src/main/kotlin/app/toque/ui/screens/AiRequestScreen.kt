@@ -13,7 +13,6 @@ import android.widget.TextView
 import app.toque.ai.AiClient
 import app.toque.ai.AiSettings
 import app.toque.core.ai.AiDiets
-import app.toque.core.ai.AiModels
 import app.toque.core.ai.AiSearch
 import app.toque.core.i18n.tr
 import app.toque.core.recipes.Recipe
@@ -105,7 +104,7 @@ internal class AiRequestScreen(
                 task?.cancel()
                 task = null
                 status.removeCallbacks(tick)
-                status.text = cost()
+                status.text = missing()
                 render()
             } else if (onSearch != null) finishSearch(input.text.toString().trim(), null)
             else a.back()
@@ -130,7 +129,7 @@ internal class AiRequestScreen(
         val chosen = AiDiets.of(AiSettings(c).diets)
         diets.text = if (chosen.isEmpty()) "" else tr("Régime pris en compte : %s", chosen.joinToString(", ") { it.label })
         diets.visibility = if (chosen.isEmpty()) View.GONE else View.VISIBLE
-        status.text = cost()
+        status.text = missing()
         render()
         dictated?.let { text ->
             dictated = null
@@ -170,19 +169,14 @@ internal class AiRequestScreen(
     override fun onAppPause() { stop() }
     override fun onKeyboard(visible: Boolean) { if (visible && input.hasFocus()) Ui.revealInScroll(scroll, input, submit) }
 
-    private fun cost(): String {
-        val settings = AiSettings(c)
-        access()?.let { return it.message }
-        // La recherche part au petit modèle du fournisseur ; sans tarif documenté, pas d'estimation.
-        val estimate = if (onSearch != null) AiModels.searchCost(settings.searchModel) else AiModels.recipeCost(settings.textModel)
-        return if (estimate == null) "" else tr("Coût indicatif : %.4f USD", estimate)
-    }
+    /** Ce qui manque pour envoyer la demande ; vide quand tout est prêt. */
+    private fun missing(): String = access()?.message.orEmpty()
 
     private fun send() {
         if (!active || task != null) return
         val prompt = input.text.toString().trim()
         if (prompt.isEmpty()) { status.text = tr("Votre demande"); return }
-        if (access() != null) { status.text = cost(); return }
+        if (access() != null) { status.text = missing(); return }
         a.hideKeyboard()
         status.text = tr("Demande IA en cours…")
         startedAt = android.os.SystemClock.elapsedRealtime()
@@ -230,7 +224,7 @@ internal class AiRequestScreen(
         task = null
         if (::status.isInitialized) {
             status.removeCallbacks(tick)
-            status.text = cost()
+            status.text = missing()
             render()
         }
     }

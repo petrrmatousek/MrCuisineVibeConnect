@@ -28,6 +28,7 @@ import app.toque.core.recipes.ManualPresets
 import app.toque.core.recipes.StepSettings
 import app.toque.ui.HoldButton
 import app.toque.ui.Icon
+import app.toque.ui.MachineBar
 import app.toque.ui.MainActivity
 import app.toque.ui.Screen
 import app.toque.ui.TempRing
@@ -65,7 +66,9 @@ class ManualScreen(
         durationSteps = DurationSteps.of(a.prefs.durationSteps))
     /** Pendant un yaourt suivi ici : sa durée maximale (12 h), sinon toucher un réglage le ramènerait à 99 min. */
     private val fermentLimits = manualLimits.copy(maxSeconds = (Limits.MAX_MS_FERMENT / 1000).toInt())
-    private var set = app.toque.core.recipes.StepSettings.manualStart(preset, manualLimits)
+    // Sans réglage demandé, l'écran s'ouvre sur le plus doux : vitesse 1 en sens inverse (le côté émoussé de la lame).
+    private var set = app.toque.core.recipes.StepSettings.manualStart(
+        preset ?: if (onPick == null && caps.reverse) app.toque.core.recipes.StepMachine(speed = 1, reverse = true) else null, manualLimits)
     /** Réglage d'ouverture, pour le remettre après une cuisson manuelle. */
     private val initialSet = set
     private val seconds get() = set.seconds
@@ -87,6 +90,17 @@ class ManualScreen(
     private lateinit var ring: TempRing
     private lateinit var weight: TextView
     private lateinit var startBtn: LinearLayout
+    /** Programme en cours ou en pause : Pause (ou reprise) et Stop, à la place de « Démarrer ». */
+    private lateinit var jobRow: LinearLayout
+    private lateinit var pauseBtn: LinearLayout
+    private lateinit var stopBtn: LinearLayout
+    /** Programme terminé ou arrêté : « OK » l'efface ; il prend la place de « Balance » jusque-là. */
+    private lateinit var okBtn: LinearLayout
+    private lateinit var balanceBtn: LinearLayout
+    private lateinit var warmBtn: LinearLayout
+    /** « En cours · fin 19:42 », « En pause », « Terminé »… */
+    private lateinit var status: TextView
+    private val timeFormat = android.text.format.DateFormat.getTimeFormat(a)
     private lateinit var star: Icon
     private lateinit var hint: TextView
     private lateinit var turbo: HoldButton
@@ -132,7 +146,7 @@ class ManualScreen(
         dirRow = Ui.horizontal(c)
         accRow = Ui.horizontal(c)
         options.addView(dirRow)
-        options.addView(Ui.spacer(c, w = 18))
+        options.addView(Ui.spacer(c, w = 12))
         options.addView(accRow)
         options.addView(Ui.spacer(c, weight = 1f), LinearLayout.LayoutParams(0, 1, 1f))
         turbo = HoldButton(c, "Turbo", onDown = {
@@ -149,17 +163,22 @@ class ManualScreen(
         right.setPadding(Ui.u(18), Ui.u(14), Ui.u(18), Ui.u(18))
         ring = TempRing(c)
         right.addView(ring, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
+        status = Ui.text(c, "", 20f, Ui.TEXT2, Ui.MEDIUM).apply { gravity = Gravity.CENTER; visibility = View.GONE }
+        right.addView(status, Ui.lp(Ui.MATCH, Ui.WRAP, t = 2))
         weight = Ui.text(c, "", 18f, Ui.TEXT2)
         right.addView(weight, Ui.lp(Ui.WRAP, Ui.WRAP, t = 2))
         hint = Ui.text(c, "", 16f, Ui.WARN).apply { gravity = Gravity.CENTER }
         right.addView(hint, Ui.lp(Ui.MATCH, Ui.WRAP, t = 8))
-        val balanceBtn = Ui.button(c, tr("Balance"), Ui.Style.SECONDARY, Icon.Kind.SCALE, height = 64, textSize = 18f) { a.push(ScaleScreen(a)) }
+        balanceBtn = Ui.button(c, tr("Balance"), Ui.Style.SECONDARY, Icon.Kind.SCALE, height = 64, textSize = 18f) { a.push(ScaleScreen(a)) }
         val tools = Ui.horizontal(c)
         tools.addView(balanceBtn, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        okBtn = Ui.button(c, "OK", Ui.Style.SECONDARY, Icon.Kind.CHECK, height = 64, textSize = 18f) { a.machine.clearFinished() }
+        okBtn.visibility = View.GONE
+        tools.addView(okBtn, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         star = Icon(c, if (presetName == null) Icon.Kind.STAR else Icon.Kind.STAR_FILLED, if (presetName == null) Ui.TEXT else Ui.ACCENT)
         if (onPick == null) tools.addView(FrameLayout(c).apply {
             addView(star, Ui.flp(Ui.u(28), Ui.u(28), Gravity.CENTER))
-            background = Ui.pressable(Ui.round(Ui.SURFACE3, 20f), 20f)
+            background = Ui.pressable(Ui.round(Ui.SURFACE3, 32f), 32f)
             contentDescription = tr("Garder ce réglage")
             isClickable = true
             setOnClickListener { keepPreset() }
@@ -167,6 +186,17 @@ class ManualScreen(
         right.addView(tools, Ui.lp(Ui.MATCH, Ui.WRAP, t = 8))
         startBtn = if (onPick != null) Ui.button(c, tr("Utiliser ce réglage"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 80, textSize = 22f) { start() }
         else Ui.button(c, tr("Démarrer"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 80, textSize = 24f) { start() }
+        warmBtn = Ui.button(c, tr("Garder au chaud"), Ui.Style.SECONDARY, Icon.Kind.THERMO, height = 64, textSize = 18f) { a.keepWarm() }
+        warmBtn.visibility = View.GONE
+        right.addView(warmBtn, Ui.lp(Ui.MATCH, Ui.WRAP, t = 8))
+        jobRow = Ui.horizontal(c)
+        pauseBtn = Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.PAUSE, height = 80, textSize = 28f) { a.pauseOrResume(a.snapshot) }
+        stopBtn = Ui.button(c, "", Ui.Style.DANGER, Icon.Kind.STOP, height = 80, textSize = 28f) { a.machine.stop() }
+        stopBtn.contentDescription = tr("Arrêter")
+        jobRow.addView(pauseBtn, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(10) })
+        jobRow.addView(stopBtn, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        jobRow.visibility = View.GONE
+        right.addView(jobRow, Ui.lp(Ui.MATCH, Ui.WRAP, t = 12))
         right.addView(startBtn, Ui.lp(Ui.MATCH, Ui.WRAP, t = 12))
         root.addView(right, LinearLayout.LayoutParams(Ui.u(300), Ui.MATCH))
         refresh()
@@ -385,11 +415,10 @@ class ManualScreen(
 
         dirRow.removeAllViews()
         dirRow.alpha = if (speed == 0) 0.35f else 1f
-        dirRow.addView(Ui.toggleChip(c, tr("Sens normal"), !reverse) { setReverse(false) }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 8))
-        dirRow.addView(Ui.toggleChip(c, tr("Inverse"), reverse) { setReverse(true) })
+        dirRow.addView(Ui.segments(c, listOf(tr("Sens normal"), tr("Inverse")), if (reverse) 1 else 0) { setReverse(it == 1) })
         accRow.removeAllViews()
-        accRow.addView(Ui.toggleChip(c, Accessory.BLADE.label, accessory == Accessory.BLADE) { setAccessory(Accessory.BLADE) }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 8))
-        accRow.addView(Ui.toggleChip(c, Accessory.WHISK.label, accessory == Accessory.WHISK) { setAccessory(Accessory.WHISK) })
+        val tools = listOf(Accessory.BLADE, Accessory.WHISK)
+        accRow.addView(Ui.segments(c, tools.map { it.label }, tools.indexOf(accessory)) { setAccessory(tools[it]) })
 
         // Pour une étape de recette, le bol d'aujourd'hui ne compte pas.
         val bowl = if (onPick == null && a.snapshot.hasSample) a.snapshot.actualTempC else null
@@ -456,13 +485,47 @@ class ManualScreen(
         wasLive = live
         wasFollowing = following
         val busy = s.busy
-        // En pause aussi : la reprise est dans la barre du bas (et sur la molette), pas de second bouton ici.
+        showJobButtons(s)
+        // En pause aussi : la reprise a son bouton (ou la barre du bas pour un autre programme) et la molette.
         startBtn.visibility = if (busy) View.GONE else View.VISIBLE
         turbo.isEnabled = !busy || s.turboActive
         turbo.alpha = if (turbo.isEnabled) 1f else 0.35f
         if (live) hint.text = tr("Réglages appliqués en direct")
         else if (!busy) refreshHintOnly()
     }
+
+    /**
+     * Une cuisson manuelle se commande ici : temps, vitesse et température sont déjà sur les cartes, la barre du bas ne
+     * ferait que les répéter. Un autre programme, plusieurs phases ou une alerte gardent la barre. Turbo : le bouton Stop
+     * remplace la barre, l'écran ne bouge pas sous le doigt.
+     */
+    override fun controlsJob(s: Snapshot): Boolean = onPick == null && !s.hasFault &&
+        (s.turboActive || s.jobActive && s.jobKind == JobKind.MANUAL.name && s.phaseCount == 1)
+
+    private fun showJobButtons(s: Snapshot) {
+        val mine = controlsJob(s)
+        val ended = s.state == JobState.FINISHED || s.state == JobState.ABORTED
+        val running = mine && (s.turboActive || !ended)
+        jobRow.visibility = if (running) View.VISIBLE else View.GONE
+        pauseBtn.visibility = if (s.turboActive) View.GONE else View.VISIBLE
+        val paused = s.state == JobState.PAUSED
+        (pauseBtn.getChildAt(0) as Icon).set(if (paused) Icon.Kind.PLAY else Icon.Kind.PAUSE)
+        pauseBtn.contentDescription = if (paused) tr("Reprendre") else tr("Pause")
+        val done = mine && ended && !s.turboActive
+        okBtn.visibility = if (done) View.VISIBLE else View.GONE
+        balanceBtn.visibility = if (done) View.GONE else View.VISIBLE
+        warmBtn.visibility = if (mine && MachineBar.offersKeepWarm(s, a.guiding)) View.VISIBLE else View.GONE
+        status.visibility = if (mine) View.VISIBLE else View.GONE
+        if (!mine) return
+        Ui.setText(status, if (s.turboActive) tr("Relâchez pour arrêter") else MachineBar.stateText(s) + endTime(s))
+        val col = if (s.turboActive) Ui.TEXT2 else MachineBar.stateColor(s.state)
+        if (status.currentTextColor != col) status.setTextColor(col)
+    }
+
+    /** « · fin 19:42 » : seulement quand le temps décompte vraiment et que l'horloge du robot est réglée. */
+    private fun endTime(s: Snapshot): String =
+        if (s.state != JobState.RUNNING || s.waitingStop || s.remainingMs <= 0 || !app.toque.TimeSync.plausible()) ""
+        else " · " + tr("fin %s", timeFormat.format(java.util.Date(System.currentTimeMillis() + s.remainingMs)))
 
     private fun refreshHintOnly() {
         val v = SafetyPolicy.checkJob(spec(), if (a.snapshot.hasSample) a.snapshot.actualTempC else null)

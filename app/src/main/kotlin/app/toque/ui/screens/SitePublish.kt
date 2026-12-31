@@ -35,7 +35,8 @@ object SitePublish {
         head.addView(Icon(a, Icon.Kind.GLOBE, Ui.ACCENT_INK), LinearLayout.LayoutParams(Ui.u(34), Ui.u(34)).apply { rightMargin = Ui.u(14) })
         head.addView(Ui.text(a, tr("Mettre la recette sur toqueapp.org ?"), 24f, Ui.TEXT, Ui.MEDIUM))
         card.addView(head)
-        card.addView(Ui.text(a, tr("Publiée, « %s » est visible par tous sur le site et arrive sur les robots des autres. Sur votre compte seulement, elle reste privée.", r.title),
+        card.addView(Ui.text(a, if (r.aiAssisted) tr("« %s » reste privée : vous seul la voyez sur le site.", r.title)
+            else tr("Publiée, « %s » est visible par tous sur le site et arrive sur les robots des autres. Sur votre compte seulement, elle reste privée.", r.title),
             18f, Ui.TEXT2).apply { setLineSpacing(0f, 1.2f) }, Ui.lp(t = 14, b = 20))
         fun send(public: Boolean) {
             a.closeOverlay()
@@ -46,9 +47,10 @@ object SitePublish {
                 onDone()
             }
         }
-        card.addView(Ui.button(a, tr("Publier pour tous"), Ui.Style.PRIMARY, Icon.Kind.UPLOAD, height = 60) { send(true) },
+        // Une recette IA n'est pas relue par quelqu'un d'autre : jamais envoyée aux robots de la communauté.
+        if (!r.aiAssisted) card.addView(Ui.button(a, tr("Publier pour tous"), Ui.Style.PRIMARY, Icon.Kind.UPLOAD, height = 60) { send(true) },
             Ui.lp(Ui.MATCH, Ui.WRAP, b = 10))
-        card.addView(Ui.button(a, tr("Sur mon compte seulement (privée)"), Ui.Style.SECONDARY, height = 60) { send(false) },
+        card.addView(Ui.button(a, tr("Sur mon compte seulement (privée)"), if (r.aiAssisted) Ui.Style.PRIMARY else Ui.Style.SECONDARY, height = 60) { send(false) },
             Ui.lp(Ui.MATCH, Ui.WRAP, b = 10))
         card.addView(Ui.button(a, if (online) tr("Annuler") else tr("Garder sur ce robot"), Ui.Style.GHOST, height = 56) {
             // Plus demandé pour cette recette ; on peut changer d'avis depuis sa fiche.
@@ -63,6 +65,7 @@ object SitePublish {
         if (!a.prefs.siteLinked) return null
         val site = a.app.site
         return when {
+            !site.isOnline(r.id) && r.aiAssisted -> tr("Sur ce robot seulement · toucher pour la garder aussi sur votre compte")
             !site.isOnline(r.id) -> tr("Pas sur toqueapp.org · toucher pour la mettre en ligne")
             site.isPublic(r.id) -> tr("Publiée sur toqueapp.org · toucher pour changer")
             else -> tr("Sur votre compte toqueapp.org (privée) · toucher pour changer")

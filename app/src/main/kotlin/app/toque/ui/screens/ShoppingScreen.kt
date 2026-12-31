@@ -15,7 +15,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import app.toque.ai.AiClient
 import app.toque.ai.AiSettings
-import app.toque.core.ai.AiModels
 import app.toque.core.i18n.tr
 import app.toque.core.plan.ShopProposal
 import app.toque.core.plan.ShopTidy
@@ -285,15 +284,14 @@ class ShoppingScreen(a: MainActivity) : Screen(a) {
 
     // ------------------------------------------------------------------ la liste rangée par l'IA
 
-    /** Avant tout envoi : ce qui part, vers qui, et ce que cela coûte à peu près. */
+    /** Avant tout envoi : ce qui part et vers qui. */
     private fun askTidy() {
         if (task != null) return
         val s = AiSettings(c)
         val lines = ShopTidy.lines(store.shopping)
         if (!s.textReady || lines.isEmpty()) return
-        val cost = AiModels.tidyCost(s.textModel, lines.size)
         val message = tr("Les noms des %d articles à acheter sont envoyés à %s, sans quantités ni titres de recettes. L'IA dit dans quel rayon les trouver et propose les lignes à réunir : rien n'est réuni sans votre accord.",
-            lines.size, s.textProvider.label) + (if (cost == null) "" else "\n" + tr("Coût indicatif : %.4f USD", cost))
+            lines.size, s.textProvider.label)
         a.confirm(tr("Ranger la liste avec l'IA ?"), message, tr("Ranger"), icon = Icon.Kind.SORT) { startTidy() }
     }
 

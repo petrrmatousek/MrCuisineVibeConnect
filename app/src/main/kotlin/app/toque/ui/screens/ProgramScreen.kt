@@ -68,8 +68,9 @@ class ProgramScreen internal constructor(
             val views = ArrayList<TextView>()
             for (from in ch.labels.indices step perRow) {
                 val row = Ui.horizontal(c)
+                if (segmented(ch.labels.size)) Ui.segmentTrack(row)
                 for (k in from until from + perRow) {
-                    if (k > from) row.addView(View(c), LinearLayout.LayoutParams(Ui.u(8), 1))
+                    if (k > from && !segmented(ch.labels.size)) row.addView(View(c), LinearLayout.LayoutParams(Ui.u(8), 1))
                     if (k >= ch.labels.size) {
                         row.addView(View(c), LinearLayout.LayoutParams(0, 1, 1f))
                         continue
@@ -135,11 +136,15 @@ class ProgramScreen internal constructor(
         temp?.text = "${p.celsius} °C"
         for ((i, row) in chips.withIndex()) for ((k, t) in row.withIndex()) {
             val on = p.choices[i].index == k
+            if (segmented(row.size)) { Ui.paintSegment(t, on); continue }
             t.setTextColor(if (on) Ui.ON_ACCENT else Ui.TEXT)
             t.background = Ui.pressable(if (on) Ui.round(Ui.ACCENT, 20f) else Ui.round(Ui.SURFACE2, 20f, Ui.STROKE, 1f), 20f)
             t.isSelected = on
         }
     }
+
+    /** Quatre choix au plus tiennent sur une seule piste ; au-delà (les riz), des cases sur plusieurs lignes. */
+    private fun segmented(count: Int) = count <= 4
 
     private fun launch() = a.startJob(programs.buildSpec(p))
 

@@ -9,9 +9,7 @@ import app.toque.core.companion.WaitingEnd
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.machine.Snapshot
-import app.toque.core.recipes.CommunityRecipes
 import app.toque.core.recipes.Portions
-import app.toque.core.recipes.UserRecipes
 import app.toque.ui.Icon
 import app.toque.ui.KnobFocus
 import app.toque.ui.MachineBar
@@ -23,8 +21,6 @@ import app.toque.ui.Ui
 import app.toque.ui.WallClock
 import java.text.SimpleDateFormat
 import java.util.Date
-import app.toque.core.robot.Feature
-import app.toque.core.robot.RobotProfiles
 
 class HomeScreen(a: MainActivity) : Screen(a) {
     // Pas de titre sur l'accueil : la barre du haut ne garde que l'état de la machine.
@@ -34,7 +30,6 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     private lateinit var date: TextView
     private lateinit var greeting: TextView
     private lateinit var recipesSub: TextView
-    private lateinit var favSub: TextView
     private lateinit var settingsSub: TextView
     private lateinit var resumeCard: LinearLayout
     private lateinit var resumeText: TextView
@@ -159,17 +154,15 @@ class HomeScreen(a: MainActivity) : Screen(a) {
             // Let native shadows extend into existing tile gaps without moving the hit targets.
             for (parent in listOf(grid, row1, row2)) { parent.clipChildren = false; parent.clipToPadding = false }
         }
+        // Sous-titre seulement tant qu'il n'y a pas de recettes à ouvrir.
         val (t1, s1) = tile(Icon.Kind.BOOK, tr("Recettes")) { a.push(RecipesScreen(a)) }
         recipesSub = s1
         recipesTile = t1
         row1.addView(t1, tileLp(true))
         row1.addView(tile(Icon.Kind.POT, tr("Cuisson\nmanuelle"), hasSub = false) { a.push(ManualScreen(a)) }.first, tileLp(true))
-        row1.addView(tile(Icon.Kind.KNEAD, tr("Programmes"), if (RobotProfiles.active.capabilities.has(Feature.YOGURT))
-            tr("Pétrir, vapeur, yaourt, nettoyage") else tr("Pétrir, vapeur, rissoler, nettoyage")) { a.push(ProgramsScreen(a)) }.first, tileLp(false))
+        row1.addView(tile(Icon.Kind.KNEAD, tr("Programmes"), hasSub = false) { a.push(ProgramsScreen(a)) }.first, tileLp(false))
         row2.addView(tile(Icon.Kind.SCALE, tr("Balance")) { a.push(ScaleScreen(a)) }.first, tileLp(true))
-        val (t5, s5) = tile(Icon.Kind.STAR, tr("Favoris")) { a.push(RecipesScreen(a, favorites = true)) }
-        favSub = s5
-        row2.addView(t5, tileLp(true))
+        row2.addView(tile(Icon.Kind.STAR, tr("Favoris"), hasSub = false) { a.push(RecipesScreen(a, favorites = true)) }.first, tileLp(true))
         // Sous-titre seulement quand une nouvelle version de Toque attend d'être installée.
         val (t6, s6) = tile(Icon.Kind.SETTINGS, tr("Réglages")) { a.push(SettingsScreen(a)) }
         settingsSub = s6
@@ -399,32 +392,9 @@ class HomeScreen(a: MainActivity) : Screen(a) {
 
     private fun refresh() {
         val repo = a.app.recipes
-        val n = repo.count
-        val perso = repo.index.entries.count { UserRecipes.isUser(it.id) }
-        val community = repo.index.entries.count { CommunityRecipes.isCommunity(it.id) }
-        val lidl = n - perso - community
-        recipesSub.text = when {
-            !repo.loaded -> tr("Chargement…")
-            n == 0 -> tr("Aucune recette pour l'instant")
-            else -> {
-                // Deux lignes au plus sous la tuile : s'il y a aussi des recettes perso, celles de la communauté
-                // sont comptées avec les autres (leur nombre reste dans Réglages › Recettes de la communauté).
-                val merged = perso > 0 && community > 0
-                val others = if (merged) lidl + community else lidl
-                listOfNotNull(
-                    when (others) { 0 -> null; 1 -> tr("1 recette"); else -> tr("%d recettes", others) },
-                    when (perso) { 0 -> null; 1 -> tr("1 recette perso"); else -> tr("%d recettes perso", perso) },
-                    if (merged) null else when (community) { 0 -> null; 1 -> tr("1 de la communauté"); else -> tr("%d de la communauté", community) },
-                ).joinToString("\n")
-            }
-        }
-        val favs = repo.index.entries.count { it.favorite }
-        favSub.text = when {
-            !repo.loaded -> tr("Chargement…")
-            favs == 0 -> tr("Aucun favori")
-            favs == 1 -> tr("1 favori")
-            else -> tr("%d favoris", favs)
-        }
+        val note = if (!repo.loaded) tr("Chargement…") else if (repo.count == 0) tr("Aucune recette pour l'instant") else ""
+        recipesSub.text = note
+        recipesSub.visibility = if (note.isEmpty()) View.GONE else View.VISIBLE
         searchHint.text = if (repo.loaded) tr("Rechercher une recette…") else tr("Catalogue en préparation…")
         knobChip.visibility = if (a.prefs.knobReady) View.GONE else View.VISIBLE
         val update = a.updates.available

@@ -200,6 +200,8 @@ class Prefs(context: Context) {
      * rétroéclairage s'éteint.
      */
     var deepSleep: Boolean by boolPref("deepSleep", false)
+    /** Smart C1 : la veille au repos éteint tout l'écran, sans l'heure (voir ScreenPower). */
+    var screenOff: Boolean by boolPref("screenOff", true)
     /** Poser ou retirer quelque chose sur la balance rallume l'écran (une fois le poids posé, #170). */
     var wakeOnScale: Boolean by boolPref("wakeOnScale", true)
     /**

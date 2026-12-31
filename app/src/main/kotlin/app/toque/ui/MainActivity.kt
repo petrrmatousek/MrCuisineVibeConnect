@@ -130,6 +130,8 @@ class MainActivity : Activity() {
     val machine get() = app.machine
     val snapshot: Snapshot get() = app.machine.snapshot
     val asleep: Boolean get() = standby.asleep
+    /** Toque est au premier plan (pas une autre appli ni les réglages d'Android). */
+    val inFront: Boolean get() = activityResumed
     val overlayShown: Boolean get() = overlay.visibility == View.VISIBLE
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -410,6 +412,8 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        // Écran éteint par la veille puis rallumé : rien n'avait été arrêté (voir onStop).
+        if (unsubscribe != null) return
         unsubscribe = app.machine.onSnapshot { s ->
             topBar.update(s)
             machineBar.update(s)
@@ -448,6 +452,7 @@ class MainActivity : Activity() {
         timers.onRing = {
             standby.poke()
             timerAlarm.refresh()
+            spareMachineBar()
         }
         topBar.showTimers(timers)
         timerAlarm.refresh()
@@ -476,6 +481,8 @@ class MainActivity : Activity() {
     private fun columnKeyboardMargin(): Int = if (overlayShown && machineBarSpace() == 0) 0 else keyboardMargin
 
     private fun spareMachineBar() {
+        // Couvert par une fenêtre, l'alarme du minuteur ou le clavier, l'écran ne donne plus accès à ses boutons : la barre revient.
+        machineBar.yielded = !overlayShown && !timerAlarm.shown && keyboardHeight == 0 && current?.controlsJob(snapshot) == true
         val bottom = machineBarSpace()
         setBottomMargin(column, columnKeyboardMargin())
         timerAlarm.spare(keyboardMargin + bottom)
@@ -532,6 +539,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         activityResumed = true
+        if ((getSystemService(POWER_SERVICE) as PowerManager).isInteractive) standby.systemWoke()
         immersive()
         prefs.returnBubble = false
         ReturnBubble.stop(this)
@@ -563,12 +571,21 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        // Écran éteint par la veille : Toque reste l'appli du robot. Il suit la base, les minuteurs et les
+        // téléphones comme sur l'écran noir, pour se rallumer quand il se passe quelque chose.
+        if (!standby.screenOff) leave()
+        super.onStop()
+    }
+
+    /** Toque quitte l'écran : plus rien ne suit la base ni l'heure. */
+    private fun leave() {
         closeJobQuestion() // hors de l'écran, la fin de son programme passerait inaperçue
         main.removeCallbacks(knobLongPressRunnable)
         unsubscribeTimers?.invoke()
         unsubscribeTimers = null
         Timers.of(this).onRing = null
         unsubscribe?.invoke()
+        unsubscribe = null
         unsubscribeEvents?.invoke()
         unsubscribeCompanion?.invoke()
         unsubscribeCompanion = null
@@ -583,7 +600,6 @@ class MainActivity : Activity() {
         updates.onStop()
         activityStopped = true
         current?.onHide()
-        super.onStop()
     }
 
     /** Code couleur de l'anneau de la molette ; KnobLight n'écrit que quand la couleur change. */
@@ -592,6 +608,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        // Reconstruite ou fermée pendant que la veille tenait l'écran éteint.
+        if (unsubscribe != null) leave()
         main.removeCallbacksAndMessages(null)
         Updater.onInstallError = null
         tone?.release()
@@ -672,6 +690,7 @@ class MainActivity : Activity() {
         s.onShow()
         s.onKeyboard(false)
         s.onSnapshot(snapshot)
+        spareMachineBar()
         if (from != null) Motion.enter(v, from)
     }
 
@@ -969,6 +988,23 @@ class MainActivity : Activity() {
         if (!jobRuns(snapshot)) return
         confirm(title, message, yes, icon = Icon.Kind.THERMO, onYes = onYes)
         jobQuestion = overlay.getChildAt(0)
+    }
+
+    /** Pause, ou reprise d'un programme en pause : contenu chaud, la reprise d'un mixage se confirme. */
+    fun pauseOrResume(s: Snapshot) {
+        if (s.state != JobState.PAUSED) {
+            app.machine.pause { refusal(it) }
+            return
+        }
+        app.machine.resume(s.hotBlendConfirmed) { v ->
+            if (!v.ok && v.has(SafetyPolicy.HOT_BLEND)) {
+                val q = if (RobotProfiles.active.capabilities.measuresTemperature) tr("Le bol est à %d °C. Reprendre le mixage ?", s.actualTempC)
+                    else tr("Ce robot ne mesure pas toujours la température du bol : Toque considère le contenu comme chaud. Reprendre le mixage ?")
+                confirmForJob(tr("Contenu chaud"), q, tr("Reprendre")) {
+                    app.machine.resume(true) { refusal(it) }
+                }
+            } else refusal(v)
+        }
     }
 
     private fun jobRuns(s: Snapshot): Boolean = s.jobActive && s.state != JobState.FINISHED && s.state != JobState.ABORTED

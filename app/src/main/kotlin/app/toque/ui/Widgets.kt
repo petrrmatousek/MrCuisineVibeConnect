@@ -15,8 +15,11 @@ import app.toque.core.i18n.tr
 class ValueCard(c: Context, label: String, icon: Icon.Kind) : LinearLayout(c) {
     private val valueView = Ui.text(c, "", 64f, Ui.TEXT, Ui.LIGHT)
     private val unitView = Ui.text(c, "", 22f, Ui.TEXT2, Ui.LIGHT)
-    private val subView = Ui.ellipsize(Ui.text(c, "", 16f, Ui.TEXT3))
+    // « Pomalé vaření · zpětný chod » : rapetissé plutôt que coupé.
+    private val subView = Ui.fitText(c, 16f, 12f, Ui.TEXT3)
     private val iconView = Icon(c, icon, Ui.TEXT2)
+    /** Le rond de l'icône : plein, de la couleur choisie, sur la carte que tient la molette. */
+    private val badge = android.widget.FrameLayout(c)
     private val minus: View
     private val plus: View
     var onMinus: () -> Unit = {}
@@ -36,14 +39,16 @@ class ValueCard(c: Context, label: String, icon: Icon.Kind) : LinearLayout(c) {
         orientation = VERTICAL
         setPadding(Ui.u(20), Ui.u(18), Ui.u(20), Ui.u(16))
         val head = Ui.horizontal(c)
-        head.addView(iconView, LayoutParams(Ui.u(24), Ui.u(24)).apply { rightMargin = Ui.u(8) })
+        badge.addView(iconView, Ui.flp(Ui.u(22), Ui.u(22), Gravity.CENTER))
+        head.addView(badge, LayoutParams(Ui.u(38), Ui.u(38)).apply { rightMargin = Ui.u(10) })
         // « GESCHWINDIGKEIT » passait à la ligne (#59) : le texte rapetisse plutôt.
-        head.addView(Ui.fitText(c, 15f, 10f, Ui.TEXT2, Ui.MEDIUM).apply { letterSpacing = 0.08f; text = label.uppercase() }, LayoutParams(0, Ui.WRAP, 1f))
+        head.addView(Ui.fitText(c, 19f, 12f, Ui.TEXT, Ui.MEDIUM).apply { text = label }, LayoutParams(0, Ui.WRAP, 1f))
         addView(head)
         val row = Ui.horizontal(c, Gravity.BOTTOM)
         row.addView(valueView)
         row.addView(unitView, Ui.lp(Ui.WRAP, Ui.WRAP, l = 6, b = 10))
-        addView(row, Ui.lp(t = 10))
+        addView(Ui.spacer(c, h = 0, weight = 1f))
+        addView(row, Ui.lp())
         addView(subView, Ui.lp(t = 2))
         addView(Ui.spacer(c, h = 0, weight = 1f))
         val buttons = Ui.horizontal(c)
@@ -51,7 +56,14 @@ class ValueCard(c: Context, label: String, icon: Icon.Kind) : LinearLayout(c) {
         plus = Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.PLUS, height = 60) { onSelect(); onPlus() }
         repeatOnHold(minus, { repeatEnabled }) { onMinus() }
         repeatOnHold(plus, { repeatEnabled }) { onPlus() }
-        buttons.addView(minus, LayoutParams(0, Ui.u(60), 1f).apply { rightMargin = Ui.u(10) })
+        // − et + forment une seule pièce, un trait entre les deux ; les thèmes en relief gardent deux boutons.
+        val joined = !Ui.theme.raisedControls
+        if (joined) {
+            buttons.background = Ui.round(Ui.SURFACE3, 30f)
+            for (b in listOf(minus, plus)) b.background = Ui.pressable(Ui.round(0, 30f), 30f)
+        }
+        buttons.addView(minus, LayoutParams(0, Ui.u(60), 1f).apply { if (!joined) rightMargin = Ui.u(10) })
+        if (joined) buttons.addView(View(c).apply { setBackgroundColor(Ui.TEXT3); alpha = 0.35f }, LayoutParams(maxOf(1, Ui.u(1.5f)), Ui.u(26)))
         buttons.addView(plus, LayoutParams(0, Ui.u(60), 1f))
         addView(buttons, Ui.lp(t = 14))
         isClickable = true
@@ -83,9 +95,10 @@ class ValueCard(c: Context, label: String, icon: Icon.Kind) : LinearLayout(c) {
 
     private fun refreshBg() {
         background = if (Ui.theme.raisedControls) Ui.reliefSurface(26f, selected = isSel)
-            else Ui.round(Ui.SURFACE, 26f, if (isSel) Ui.ACCENT_INK else Ui.STROKE, if (isSel) 2.5f else 1f)
+            else Ui.round(Ui.SURFACE, 26f, if (!isSel) Ui.STROKE else if (Ui.light) Ui.ACCENT_INK else Ui.ACCENT, if (isSel) 2.5f else 1f)
         if (Ui.theme.raisedControls) elevation = Ui.uf(Ui.theme.cardElevation)
-        iconView.color = if (isSel) Ui.ACCENT_INK else Ui.TEXT2
+        badge.background = Ui.round(if (isSel) Ui.ACCENT else Ui.SURFACE3, 19f)
+        iconView.color = if (isSel) Ui.ON_ACCENT else Ui.TEXT
     }
 
     companion object {
@@ -141,7 +154,7 @@ class TempRing(c: Context) : View(c) {
 
     override fun onDraw(canvas: Canvas) {
         val size = minOf(width, height).toFloat()
-        val sw = size * 0.07f
+        val sw = size * 0.055f
         val cx = width / 2f
         val cy = height / 2f
         val rad = size / 2f - sw

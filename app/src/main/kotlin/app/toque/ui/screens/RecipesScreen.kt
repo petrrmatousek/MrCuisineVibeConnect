@@ -322,6 +322,16 @@ class RecipesScreen(
             a.closeOverlay()
             generate()
         }, Ui.lp(t = 12))
+        card.addView(Ui.button(c, tr("Recette du web"), Ui.Style.SECONDARY, Icon.Kind.GLOBE) {
+            a.closeOverlay()
+            leaveField()
+            a.push(WebRecipeScreen(a))
+        }, Ui.lp(t = 12))
+        card.addView(Ui.button(c, tr("Que cuisiner avec ce que j'ai ?"), Ui.Style.SECONDARY, Icon.Kind.BOWL) {
+            a.closeOverlay()
+            leaveField()
+            a.push(IdeasScreen(a))
+        }, Ui.lp(t = 12))
         a.showOverlay(card)
     }
 

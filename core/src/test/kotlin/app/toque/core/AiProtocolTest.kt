@@ -115,11 +115,13 @@ class AiProtocolTest {
 
     /** Chaque fournisseur a son hôte, ses modèles, et un petit modèle pour la recherche. */
     @Test fun providersKeepTheirOwnHostAndModels() {
-        assertEquals(listOf("openai", "mistral", "anthropic"), AiProviders.all.map { it.id })
-        assertEquals(3, AiProviders.all.map { it.host }.toSet().size)
+        assertEquals(listOf("openai", "mistral", "anthropic", "gemini"), AiProviders.all.map { it.id })
+        assertEquals(4, AiProviders.all.map { it.host }.toSet().size)
         for (p in AiProviders.all) {
-            assertTrue(p.id, Regex("api\\.[a-z]+\\.(com|ai)").matches(p.host))
+            assertTrue(p.id, Regex("(api\\.[a-z]+|generativelanguage\\.googleapis)\\.(com|ai)").matches(p.host))
             assertTrue(p.recipe in p.text)
+            // Une offre gratuite n'a pas de tarif à comparer.
+            if (p.free) continue
             // La recherche part au modèle le moins cher du fournisseur, même quand il n'est pas proposé pour les recettes.
             assertEquals((p.text + p.search).minByOrNull { AiModels.searchCost(it)!! }, p.search)
             for (m in p.text) assertNotNull(m, AiModels.textRates(m))
@@ -137,9 +139,11 @@ class AiProtocolTest {
     /** Anthropic : schéma imposé, effort toujours écrit, rien de ce que l'API refuse ; seule une réponse terminée est lue. */
     @Test fun anthropicRequestsCarryTheSchemaAndAnswersAreReadStrictly() {
         val schemas = mapOf(AiProtocol.Ask.SEARCH to AiProtocol.searchSchema, AiProtocol.Ask.RECIPE to AiProtocol.recipeSchema,
-            AiProtocol.Ask.TIDY to AiProtocol.tidySchema)
+            AiProtocol.Ask.TIDY to AiProtocol.tidySchema, AiProtocol.Ask.TRANSLATE to AiProtocol.translationSchema,
+            AiProtocol.Ask.IDEAS to AiProtocol.ideasSchema)
         val caps = mapOf(AiProtocol.Ask.SEARCH to AiProtocol.SEARCH_REASONING_TOKENS, AiProtocol.Ask.RECIPE to AiProtocol.RECIPE_TOKENS,
-            AiProtocol.Ask.TIDY to AiProtocol.TIDY_TOKENS)
+            AiProtocol.Ask.TIDY to AiProtocol.TIDY_TOKENS, AiProtocol.Ask.TRANSLATE to AiProtocol.TRANSLATE_TOKENS,
+            AiProtocol.Ask.IDEAS to AiProtocol.IDEAS_TOKENS)
         for (ask in AiProtocol.Ask.values()) {
             val body = Json.parse(AiProtocol.anthropicRequest("claude-sonnet-5-6", "consignes", "demande", ask)) as Map<*, *>
             // Ni « temperature » ni « thinking » : l'API refuse la première, et la seconde ne se coupe pas.
@@ -251,6 +255,41 @@ class AiProtocolTest {
         assertTrue(runCatching {
             AiProtocol.parseRecipe(AiProtocol.mistralChatText(answer(Json.write(good.replace("\"speed\":1", "\"speed\":8")))))
         }.isFailure)
+    }
+
+    /** Google Gemini : la forme de Mistral, avec un effort que la réflexion accepte ; ses refus se lisent tels qu'il les envoie. */
+    @Test fun geminiUsesTheChatFormAndItsRefusalsAreUnderstood() {
+        val gemini = AiProviders.GEMINI
+        assertEquals("v1beta/openai", gemini.base)
+        assertEquals(listOf("v1"), (AiProviders.all - gemini).map { it.base }.distinct())
+        assertFalse(gemini in AiProviders.forSpeech || gemini in AiProviders.forImages)
+        for (model in gemini.text) {
+            assertEquals(listOf(true to true, true to false, false to false), AiProtocol.mistralVariants(model))
+            val body = Json.parse(AiProtocol.mistralChatRequest(model, "consignes", "demande", AiProtocol.Ask.SEARCH, true)) as Map<*, *>
+            assertEquals(model, body["model"])
+            assertEquals("low", body["reasoning_effort"])
+            // La réflexion compte dans la réponse : même une recherche garde de la marge.
+            assertEquals(AiProtocol.SEARCH_REASONING_TOKENS.toLong(), body["max_tokens"])
+        }
+        // Relevé le 31/12/2026 avec une clé inventée : un 400, dans une liste pour une demande, seul pour les modèles.
+        val refused = """{"error":{"code":400,"message":"Please pass a valid API key","status":"INVALID_ARGUMENT"}}"""
+        for (raw in listOf(refused, "[$refused]")) {
+            assertTrue(AiProtocol.keyRefused(400, raw))
+            assertEquals("Google Gemini a refusé la clé API.", AiProtocol.refusalText(400, gemini.label, raw, gemini.free))
+            assertEquals("INVALID_ARGUMENT · Please pass a valid API key", AiProtocol.errorSummary(raw))
+        }
+        val other = """[{"error":{"code":400,"message":"Unknown name \\"x\\"","status":"INVALID_ARGUMENT"}}]"""
+        assertFalse(AiProtocol.keyRefused(400, other))
+        assertTrue(AiProtocol.refusalText(400, gemini.label, other, true).startsWith("Erreur du service IA (400)."))
+        // Un quota gratuit épuisé : attendre, il n'y a pas de crédit à vérifier.
+        assertEquals("Limite de demandes atteinte chez Google Gemini. Réessayez dans une minute, ou demain.",
+            AiProtocol.refusalText(429, gemini.label, "", gemini.free))
+        assertEquals("Quota IA atteint. Vérifiez votre crédit OpenAI.", AiProtocol.refusalText(429, "OpenAI", ""))
+        for (key in listOf("AIzaSyA-1234567_89abcdefg", "AQ.Ab8RN6-abc_DEFghi"))
+            assertFalse(key.drop(4) in AiProtocol.errorSummary("""{"error":{"message":"key $key","status":"X"}}"""))
+        // La liste des modèles les nomme « models/… ».
+        assertEquals(listOf("gemini-3.5-flash-lite"),
+            AiProtocol.missingModels(gemini, """{"object":"list","data":[{"id":"models/gemini-3.8-flash","object":"model"}]}"""))
     }
 
     /** Chaque limite de sécurité de la machine refuse une recette IA ; juste en dessous, elle passe. */

@@ -13,7 +13,10 @@ import app.toque.core.ai.AiProtocol
 import app.toque.core.ai.AiProvider
 import app.toque.core.ai.AiProviders
 import app.toque.core.ai.AiRecipes
+import app.toque.core.ai.DishIdea
+import app.toque.core.ai.RecipeTranslation
 import app.toque.core.ai.VoiceWav
+import app.toque.core.ai.WebRecipe
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.json.Json
@@ -24,6 +27,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
+import java.net.InetAddress
 import java.net.URL
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -184,6 +188,94 @@ internal object AiClient {
         AiProtocol.parseRecipe(respond(task, ctx, pr, key, s.textModel, instructions, input, AiProtocol.Ask.RECIPE))
     }, done)
 
+    /** La langue des recettes écrites ou traduites : celle des réglages IA, sinon celle de l'interface. */
+    fun recipeLanguage(c: Context): String = AiSettings(c).language.let { if (it == "auto") I18n.code else it }
+
+    /**
+     * La recette de [source] (un lien, ou le texte collé d'une recette) réécrite pour le robot. Le robot lit la page
+     * lui-même : seul son texte part au fournisseur, donné comme une donnée et non comme une consigne.
+     */
+    fun webRecipe(c: Context, source: String, done: (Result<Recipe>) -> Unit) = run(c, { it.textProvider }, { task, ctx, s, pr, key ->
+        val address = WebRecipe.address(source)
+        val page = if (address != null) fetch(task, ctx, address) else WebRecipe.Page("", source)
+        val profile = RobotProfiles.active
+        val instructions = listOf(AiProtocol.recipeInstructions(profile.displayName, recipeLanguage(ctx), profile.capabilities.temperaturesC),
+            WebRecipe.instructions, AiDiets.instructions(s.diets)).filter { it.isNotEmpty() }.joinToString("\n")
+        WebRecipe.parse(respond(task, ctx, pr, key, s.textModel, instructions, WebRecipe.input(page), AiProtocol.Ask.RECIPE))
+            .let { if (address == null) it else it.copy(author = WebRecipe.site(address)) }
+    }, done)
+
+    /** [recipe] traduite dans la langue des recettes ; ses réglages ne partent pas et ne changent pas ([RecipeTranslation]). */
+    fun translate(c: Context, recipe: Recipe, done: (Result<Recipe>) -> Unit) = run(c, { it.textProvider }, { task, ctx, s, pr, key ->
+        val lang = recipeLanguage(ctx)
+        val translation = RecipeTranslation(recipe)
+        val input = translation.input(lang)
+        require(input.length <= 64000)
+        val r = translation.apply(respond(task, ctx, pr, key, s.textModel, RecipeTranslation.instructions, input, AiProtocol.Ask.TRANSLATE), lang)
+        // Une langue vide veut dire « celle de l'interface ».
+        if (lang == I18n.code) r.copy(language = "") else r
+    }, done)
+
+    /** Des plats à faire avec ce que la personne dit avoir à la maison. */
+    fun ideas(c: Context, home: String, done: (Result<List<DishIdea>>) -> Unit) = run(c, { it.textProvider }, { task, ctx, s, pr, key ->
+        val instructions = DishIdea.instructions(RobotProfiles.active.displayName, recipeLanguage(ctx))
+            .let { base -> AiDiets.instructions(s.diets).let { diets -> if (diets.isEmpty()) base else base + "\n" + diets } }
+        DishIdea.parse(respond(task, ctx, pr, key, s.textModel, instructions, DishIdea.input(home), AiProtocol.Ask.IDEAS))
+    }, done)
+
+    /** La page [address], réduite à sa recette. Chaque redirection repasse par les règles de [WebRecipe.address]. */
+    private fun fetch(task: Task, c: Context, address: String): WebRecipe.Page {
+        var at = address
+        try {
+            for (hop in 0..WebRecipe.MAX_REDIRECTS) {
+                if (task.cancelled) throw java.io.IOException()
+                val url = URL(at)
+                if (InetAddress.getAllByName(url.host).any { private(it) }) throw Fault(tr("Ce lien ne mène pas à une page du web."))
+                val conn = url.openConnection() as HttpsURLConnection
+                task.connection = conn
+                try {
+                    conn.sslSocketFactory = ExtraRoots.socketFactory(c)
+                    conn.instanceFollowRedirects = false
+                    conn.connectTimeout = 15_000
+                    conn.readTimeout = 30_000
+                    conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) Toque")
+                    conn.setRequestProperty("Accept", "text/html,application/xhtml+xml")
+                    conn.setRequestProperty("Accept-Language", I18n.code + ",en;q=0.5")
+                    val status = conn.responseCode
+                    if (status in 300..399) {
+                        at = conn.getHeaderField("Location")?.let { WebRecipe.redirect(at, it) }
+                            ?: throw Fault(tr("Ce lien ne mène pas à une page du web."))
+                        continue
+                    }
+                    if (status !in 200..299) throw Fault(tr("Le site a refusé la page (%d). Copiez plutôt le texte de la recette et collez-le ici.", status))
+                    val bytes = conn.inputStream.use { stream ->
+                        val out = ByteArrayOutputStream()
+                        val buf = ByteArray(16 * 1024)
+                        while (out.size() < WebRecipe.MAX_PAGE_BYTES) {
+                            if (task.cancelled) throw java.io.IOException()
+                            val n = stream.read(buf, 0, minOf(buf.size, WebRecipe.MAX_PAGE_BYTES - out.size()))
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                        }
+                        out.toByteArray()
+                    }
+                    return WebRecipe.read(String(bytes, WebRecipe.charset(conn.contentType, bytes)))
+                        ?: throw Fault(tr("Aucune recette lisible sur cette page. Copiez plutôt le texte de la recette et collez-le ici."))
+                } finally {
+                    task.connection = null
+                    conn.disconnect()
+                }
+            }
+        } catch (_: java.io.IOException) {
+            throw Fault(tr("Page introuvable. Vérifiez le lien et le Wi-Fi."))
+        }
+        throw Fault(tr("Ce lien ne mène pas à une page du web."))
+    }
+
+    /** Adresse de la maison ou du robot lui-même : un lien ne doit jamais y mener. */
+    private fun private(a: InetAddress): Boolean = a.isLoopbackAddress || a.isAnyLocalAddress || a.isLinkLocalAddress || a.isSiteLocalAddress ||
+        a.isMulticastAddress || (a.address.size == 16 && a.address[0].toInt() and 0xFE == 0xFC)
+
     /**
      * L'image du plat de [recipe], rangée dans [dir] sous un nom neuf : décodée ici (jamais d'octets reçus
      * écrits tels quels), réduite à la largeur de l'écran et enregistrée en JPEG. Rend le nom du fichier.
@@ -193,7 +285,6 @@ internal object AiClient {
         val answer = AiProtocol.imageResponse(request(task, ctx, pr, key, "images/generations", "application/json", body.size,
             maxBytes = IMAGE_BYTES, readTimeout = 180_000) { it.write(body) })
         val name = storeImage(answer.base64, dir)
-        s.lastImageCost = AiModels.imageCost(answer.inputTokens, answer.outputTokens)
         name
     }, done, imageWorker)
 
@@ -247,9 +338,9 @@ internal object AiClient {
     /** Le JSON rendu par [model] pour une recherche, une recette ou une liste à ranger, à faire relire par AiProtocol. */
     private fun respond(task: Task, c: Context, pr: AiProvider, key: String, model: String,
                         instructions: String, input: String, ask: AiProtocol.Ask): String {
-        // Seule une recette se fait attendre plusieurs minutes.
-        val wait = if (ask == AiProtocol.Ask.RECIPE) RECIPE_WAIT_MS else SHORT_WAIT_MS
-        if (pr === AiProviders.MISTRAL) {
+        // Seule une recette, écrite ou traduite, se fait attendre plusieurs minutes.
+        val wait = if (ask == AiProtocol.Ask.RECIPE || ask == AiProtocol.Ask.TRANSLATE) RECIPE_WAIT_MS else SHORT_WAIT_MS
+        if (pr === AiProviders.MISTRAL || pr === AiProviders.GEMINI) {
             // La même demande sous des formes de plus en plus tolérantes (AiProtocol.mistralVariants) : un refus
             // de forme fait essayer la suivante, tout autre refus s'arrête là. La relecture reste aussi stricte.
             val variants = AiProtocol.mistralVariants(model)
@@ -291,7 +382,7 @@ internal object AiClient {
                         maxBytes: Int = 256 * 1024, readTimeout: Int = SHORT_WAIT_MS, method: String = "POST",
                         discard: Boolean = false, write: (OutputStream) -> Unit = {}): String {
         check(!task.cancelled)
-        val conn = URL("https://${pr.host}/v1/$path").openConnection() as HttpsURLConnection
+        val conn = URL("https://${pr.host}/${pr.base}/$path").openConnection() as HttpsURLConnection
         task.connection = conn
         try {
             check(!task.cancelled)
@@ -315,13 +406,15 @@ internal object AiClient {
             if (status !in 200..299) {
                 // Le motif donné par le service (code, champ, message), jamais la demande ni la clé : au journal,
                 // pour qu'un refus se comprenne sans brancher le robot. Rien du corps pour une clé refusée.
-                val raw = if (status == 401) "" else errorBody(conn)
+                val body = if (status == 401) "" else errorBody(conn)
+                val refused = AiProtocol.keyRefused(status, body)
+                val raw = if (refused) "" else body
                 val summary = AiProtocol.errorSummary(raw)
                 runCatching {
                     (c.applicationContext as? app.toque.ToqueApp)?.log?.write("ia",
                         "${pr.id} $path : HTTP $status" + if (summary.isEmpty()) "" else " · $summary")
                 }
-                throw Fault(AiProtocol.refusalText(status, pr.label, raw), status)
+                throw Fault(AiProtocol.refusalText(if (refused) 401 else status, pr.label, raw, pr.free), if (refused) 401 else status)
             }
             if (discard) return ""
             return conn.inputStream.use { stream ->

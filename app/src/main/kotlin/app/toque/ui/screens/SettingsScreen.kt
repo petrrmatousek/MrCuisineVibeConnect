@@ -134,8 +134,6 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     private lateinit var aiModels: LinearLayout
     private lateinit var aiVoice: LinearLayout
     private lateinit var aiImages: LinearLayout
-    private lateinit var aiCosts: TextView
-    private lateinit var aiImageCosts: TextView
     private lateinit var aiDiets: TextView
     private lateinit var aiTidy: TextView
 
@@ -338,6 +336,12 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         p.addView(toggle(tr("Réveil par la balance"), a.prefs.wakeOnScale) { a.prefs.wakeOnScale = it }, Ui.lp(t = 8))
         p.addView(hint(tr("Poser ou retirer quelque chose sur la balance rallume l'écran, une fois le poids stabilisé. Le couvercle et les programmes le rallument toujours.")),
             Ui.lp(t = 4, b = 8))
+        if (RobotProfiles.active === RobotProfiles.MC_SMART_R818) {
+            line(p)
+            p.addView(toggle(tr("Éteindre tout l'écran"), a.prefs.screenOff) { a.prefs.screenOff = it }, Ui.lp(t = 8))
+            p.addView(hint(tr("Au repos, la mise en veille éteint l'écran au lieu de montrer l'heure. Un appui sur l'écran ou la molette, ou le couvercle, le rallume. Tant qu'un minuteur court, l'heure et le minuteur restent affichés.")),
+                Ui.lp(t = 4, b = 8))
+        }
         // Extinction totale (#74) : la base du Connect sait couper ses relais, pas celle du Smart. Ici plutôt que sur
         // l'écran Veille de l'écran, qui tient en entier sur l'écran du robot.
         if (RobotProfiles.active === RobotProfiles.MC_CONNECT) {
@@ -416,7 +420,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         val s = app.toque.ai.AiSettings(c)
         group(p, tr("Assistant IA"))
         p.addView(toggle(tr("Traitement cloud"), s.cloud) { s.cloud = it; refreshAi() })
-        p.addView(hint(tr("Les demandes et les enregistrements sont envoyés directement au fournisseur choisi (OpenAI, Mistral ou Anthropic) lorsque le cloud est activé. Des frais API peuvent s'appliquer.")), Ui.lp(b = 8))
+        p.addView(hint(tr("Les demandes et les enregistrements sont envoyés directement au fournisseur choisi (OpenAI, Mistral, Anthropic ou Google) lorsque le cloud est activé. Des frais API peuvent s'appliquer.")), Ui.lp(b = 8))
         // Les clés d'abord, bien visibles : sans clé, rien d'autre sur cette page ne sert.
         group(p, tr("Clés API"))
         aiKeys = Ui.vertical(c)
@@ -461,17 +465,12 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
             a.confirm(tr("Oublier les rayons et les regroupements ?"), tr("La liste de courses n'est plus rangée par rayon, et plus rien n'est réuni d'office. Ce qui est déjà réuni sur la liste le reste."),
                 tr("Oublier"), icon = Icon.Kind.CART) { a.app.plan.forgetTidy(); refreshAi() }
         })
-        group(p, tr("Coûts estimés"))
-        aiCosts = hint("")
-        p.addView(aiCosts, Ui.lp(b = 6))
-        aiImageCosts = hint("")
-        p.addView(aiImageCosts, Ui.lp(b = 12))
         refreshAiPage()
     }
 
     /** La page entière : une clé saisie ou effacée change aussi les fournisseurs et les fonctions proposés. */
     private fun refreshAiPage() {
-        if (!::aiCosts.isInitialized) return
+        if (!::aiTidy.isInitialized) return
         fillAiModels()
         refreshAi()
     }
@@ -517,31 +516,18 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     }
 
     private fun refreshAi() {
-        if (!::aiCosts.isInitialized) return
+        if (!::aiTidy.isInitialized) return
         val s = app.toque.ai.AiSettings(c)
-        val models = app.toque.core.ai.AiModels
         fillAiKeys()
         // Ni voix ni image chez un fournisseur de texte seul : leurs réglages ne serviraient à rien.
         aiVoice.visibility = if (s.speechOffered) View.VISIBLE else View.GONE
         aiImages.visibility = if (s.imagesOffered) View.VISIBLE else View.GONE
-        aiImageCosts.visibility = aiImages.visibility
         val diets = app.toque.core.ai.AiDiets.of(s.diets)
         aiDiets.text = if (diets.isEmpty()) tr("Aucune contrainte : les recettes IA ne suivent aucun régime particulier.")
             else diets.joinToString(" · ") { it.label }
         val memory = a.app.plan.memory
         aiTidy.text = tr("Le bouton de la liste de courses envoie les noms des articles au fournisseur du texte, qui dit leur rayon et propose les lignes à réunir. Retenu sur le robot : le rayon de %d produits, %d regroupements.",
             memory.sections.size, memory.joins)
-        // Pas de prix par image dans la documentation de ces modèles : le tarif au jeton, et le coût réel de la dernière.
-        val last = s.lastImageCost
-        aiImageCosts.text = tr("Image : %.2f USD par million de jetons d'image ; le coût d'une image dépend de la qualité choisie.",
-            models.IMAGE_OUTPUT) + (if (last > 0) "\n" + tr("Dernière image créée : %.4f USD", last) else "")
-        // Un modèle sans tarif dans la documentation n'a pas d'estimation : rien n'est inventé.
-        fun usd(v: Double?) = if (v == null) tr("tarif non documenté") else String.format(app.toque.core.i18n.I18n.locale, "%.4f USD", v)
-        if (!s.speechOffered) aiCosts.text = tr("Une recherche (%s) : %s\nUne recette (%s) : %s\nTarifs indicatifs du 29/12/2026.",
-            s.searchModel, usd(models.searchCost(s.searchModel)), s.textModel, usd(models.recipeCost(s.textModel)))
-        else aiCosts.text = tr("Une minute de voix (%s) : %s\nUne recherche (%s) : %s\nUne recette (%s) : %s\nTarifs indicatifs des 21 et 22/12/2026.",
-            s.transcriptionModel, usd(models.audioCost(s.transcriptionModel, 60.0)),
-            s.searchModel, usd(models.searchCost(s.searchModel)), s.textModel, usd(models.recipeCost(s.textModel)))
     }
 
     /** Les pastilles des sources de recettes, et la page de celle qui est choisie. */
@@ -1174,10 +1160,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     /** Titre d'un groupe de réglages dans une page, séparé du groupe d'avant par un trait. */
     private fun group(page: LinearLayout, title: String, separated: Boolean = page.childCount > 0) {
         if (separated) line(page)
-        page.addView(Ui.text(c, title, 14f, Ui.TEXT2, Ui.BOLD).apply {
-            isAllCaps = true
-            letterSpacing = 0.08f
-        }, Ui.lp(t = 14, b = 2))
+        page.addView(Ui.text(c, title, 17f, Ui.TEXT2, Ui.MEDIUM), Ui.lp(t = 16, b = 2))
     }
 
     /** Trait fin entre deux réglages. */

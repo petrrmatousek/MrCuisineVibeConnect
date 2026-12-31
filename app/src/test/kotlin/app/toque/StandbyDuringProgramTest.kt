@@ -185,21 +185,8 @@ class StandbyDuringProgramTest {
         assertEquals(JobState.RUNNING, app.machine.snapshot.state)
         shot("42-programme-luminosite-reduite")
 
-        // Un appui sur Stop, dans la barre du bas : il arrête tout de suite, et la luminosité revient.
-        val stop = texts(decor).first { shown(it) && it.text.toString() == "En cours" }.let { state ->
-            var bar: View = state
-            while (bar.parent is View && bar !is app.toque.ui.MachineBar) bar = bar.parent as View
-            var found: View? = null
-            fun walk(v: View) {
-                if (found == null && v.hasOnClickListeners() && shown(v)) {
-                    val xy = IntArray(2); v.getLocationOnScreen(xy)
-                    if (xy[0] > 880) found = v
-                }
-                if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
-            }
-            walk(bar)
-            found!!
-        }
+        // Un appui sur Stop, dans le panneau de l'écran : il arrête tout de suite, et la luminosité revient.
+        val stop = ArrayList<View>().also { decor.findViewsWithText(it, "Arrêter", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION) }.single { shown(it) }
         val xy = IntArray(2)
         stop.getLocationOnScreen(xy)
         val t = SystemClock.uptimeMillis()

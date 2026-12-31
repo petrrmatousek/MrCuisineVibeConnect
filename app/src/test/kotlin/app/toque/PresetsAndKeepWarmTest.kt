@@ -360,8 +360,8 @@ class PresetsAndKeepWarmTest {
         }
     }
 
-    /** Photos de l'appli d'origine quand elle est là, sinon les dessins ; rien ne change de place. */
-    @Test fun programsShowTheStockPicturesOrTheDrawings() {
+    /** La grille garde ses dessins ; un programme ouvert montre sa photo de l'appli d'origine quand elle est là, sinon son dessin. */
+    @Test fun aProgramShowsItsStockPictureOnceOpened() {
         val before = StockPictures.source
         fun pictures() = all(decor, android.widget.ImageView::class.java).filter { it.drawable is android.graphics.drawable.BitmapDrawable && it.isShown }
         try {
@@ -387,21 +387,27 @@ class PresetsAndKeepWarmTest {
             val grid = ProgramsScreen(activity)
             activity.push(grid)
             layout()
-            waitFor("photos") { pictures().size == if (real != null) 13 else 12 }
+            idle(5)
             layout()
+            assertEquals("la grille reste en dessins", 0, pictures().size)
+            assertTrue(all(decor, Icon::class.java).count { it.isShown } >= 13)
             val seen = android.graphics.Rect()
             for (n in ProgramsScreen.features().map { it.label }) {
                 val t = described(n)
                 assertTrue(n, t.getGlobalVisibleRect(seen))
                 assertEquals("$n coupé", t.height, seen.height())
             }
-            shot("programmes-photos")
             for (n in listOf("Trancheuse-râpe", "Cuire du riz")) {
                 press(described(n))
                 waitFor("photo de $n") { pictures().isNotEmpty() }
                 shot("programme-photo-" + n.lowercase().replace(Regex("[^a-z]+"), "-"))
                 activity.back()
                 layout()
+            }
+            if (real == null) {
+                press(described("Chauffer l'eau"))
+                idle(5)
+                assertEquals("sans photo, le dessin", 0, pictures().size)
             }
         } finally {
             StockPictures.source = before

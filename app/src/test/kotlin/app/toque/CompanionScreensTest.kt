@@ -281,11 +281,11 @@ class CompanionScreensTest {
     }
 
     /**
-     * Cuisson manuelle en pause : la reprise est dans la barre du bas (et sur la molette), l'écran n'a
-     * plus de second bouton ; à l'arrêt, la barre garde « Arrêté » et « OK », et l'anneau de la molette
-     * est vert jusqu'à « OK ».
+     * Cuisson manuelle : Pause (ou reprise), Stop, l'état et « OK » sont dans le panneau de l'écran, à la place de
+     * « Démarrer », et la barre du bas ne les répète pas ; elle revient sur les autres écrans et sous une fenêtre.
+     * À l'arrêt, l'anneau de la molette est vert jusqu'à « OK ».
      */
-    @Test fun pausedManualCookingResumesFromTheBarOnly() {
+    @Test fun manualCookingIsDrivenFromItsOwnPanel() {
         start()
         val app = androidx_free_app()
         val manual = ManualScreen(activity)
@@ -296,23 +296,47 @@ class CompanionScreensTest {
         waitFor("en cours") { app.machine.snapshot.state == JobState.RUNNING }
         idle(3)
         assertFalse(shown(findText(manual.view, "Démarrer")))
+        val bar = MainActivity::class.java.getDeclaredField("machineBar").apply { isAccessible = true }.get(activity) as MachineBar
+        fun panel(name: String): View {
+            val f = ArrayList<View>()
+            manual.view.findViewsWithText(f, name, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+            return f.single { it.contentDescription == name }
+        }
+        assertFalse(bar.isShown)
+        assertTrue(panel("Pause").isShown)
+        assertTrue(panel("Arrêter").isShown)
         shot("30-cuisson-manuelle-en-cours")
 
-        assertTrue(manual.onKnobPress())
+        // Sous une fenêtre, les boutons de l'écran ne sont plus à portée : la barre revient, puis s'efface avec elle.
+        activity.confirm("Essai", "Essai", "Oui") { }
+        assertTrue(bar.isShown)
+        activity.closeOverlay()
+        assertFalse(bar.isShown)
+
+        panel("Pause").performClick()
         waitFor("en pause") { app.machine.snapshot.state == JobState.PAUSED }
         idle(3)
-        assertNull(findText(manual.view, "Reprendre"))
         assertFalse(shown(findText(manual.view, "Démarrer")))
-        assertTrue(shown(findText(activity.window.decorView, "En pause")))
+        assertTrue(shown(findText(manual.view, "En pause")))
+        assertTrue(panel("Reprendre").isShown)
+        assertTrue(panel("Arrêter").isShown)
+        assertFalse(bar.isShown)
         assertEquals(RingColour.YELLOW, RingColour.of(app.machine.snapshot))
         shot("31-cuisson-manuelle-en-pause")
 
         // La molette reprend, comme le bouton de la barre.
         assertTrue(manual.onKnobPress())
         waitFor("reprise") { app.machine.snapshot.state == JobState.RUNNING }
+        idle(3)
+        panel("Pause").performClick()
+        waitFor("en pause") { app.machine.snapshot.state == JobState.PAUSED }
+        idle(3)
+        panel("Reprendre").performClick()
+        waitFor("reprise") { app.machine.snapshot.state == JobState.RUNNING }
 
         // La barre suit sur les autres écrans : l'accueil et la liste des recettes.
         activity.home()
+        assertTrue("aussitôt, sans attendre la base", bar.visibility == View.VISIBLE)
         idle(3)
         shot("41-accueil-pendant-une-cuisson")
         // Les tuiles se resserrent : titres et sous-titres tiennent en entier au-dessus de la barre.
@@ -329,18 +353,56 @@ class CompanionScreensTest {
         activity.push(manual)
         idle(3)
 
-        // Arrêt : « Arrêté » et « OK » dans la barre, « Démarrer » revenu, anneau vert jusqu'à « OK ».
-        app.machine.stop()
+        // Arrêt : « Arrêté » et « OK » dans le panneau, « Démarrer » revenu, anneau vert jusqu'à « OK ».
+        assertFalse(bar.isShown)
+        panel("Arrêter").performClick()
         waitFor("arrêtée") { app.machine.snapshot.state == JobState.ABORTED }
         idle(3)
-        assertTrue(shown(findText(activity.window.decorView, "OK")))
-        assertTrue(shown(findText(activity.window.decorView, "Arrêté")))
+        assertFalse(bar.isShown)
+        assertTrue(shown(findText(manual.view, "OK")))
+        assertTrue(shown(findText(manual.view, "Arrêté")))
         assertTrue(shown(findText(manual.view, "Démarrer")))
         assertEquals(RingColour.GREEN, RingColour.of(app.machine.snapshot))
         shot("32-cuisson-manuelle-arretee")
-        app.machine.clearFinished()
+        (findText(manual.view, "OK")!!.parent as View).performClick()
         waitFor("effacée") { !app.machine.snapshot.jobActive }
+        idle(3)
+        assertFalse(shown(findText(manual.view, "OK")))
         assertEquals(RingColour.WHITE, RingColour.of(app.machine.snapshot))
+    }
+
+    /** Sans réglage demandé, la cuisson manuelle s'ouvre à la vitesse 1 en sens inverse ; un réglage gardé reste le sien. */
+    @Test fun manualCookingStartsGentlyInReverse() {
+        start()
+        val app = androidx_free_app()
+        val manual = ManualScreen(activity)
+        activity.push(manual)
+        idle(3)
+        assertNotNull(findText(manual.view, "Mijoter · inverse"))
+        assertTrue(manual.onKnobPress())
+        waitFor("en cours") { app.machine.snapshot.state == JobState.RUNNING }
+        assertEquals(1, app.machine.snapshot.jobSpeed)
+        assertTrue(app.machine.snapshot.jobReverse)
+        app.machine.stop()
+        waitFor("arrêtée") { !app.machine.snapshot.busy }
+        val kept = ManualScreen(activity, StepMachine(seconds = 30, speed = 5))
+        activity.push(kept)
+        idle(3)
+        assertNotNull(findText(kept.view, "Hacher"))
+    }
+
+    /** Un autre programme que la cuisson manuelle garde la barre du bas, même sur l'écran Cuisson manuelle ; une alerte aussi. */
+    @Test fun theBarStaysForWhatTheManualScreenDoesNotDrive() {
+        start()
+        val manual = ManualScreen(activity)
+        val running = Snapshot(link = LinkState.READY, hasSample = true, jobActive = true, jobKind = "MANUAL", jobState = "RUNNING", phaseCount = 1)
+        assertTrue(manual.controlsJob(running))
+        assertTrue(manual.controlsJob(running.copy(jobState = "FINISHED")))
+        assertFalse(manual.controlsJob(running.copy(jobKind = "STEAM")))
+        assertFalse(manual.controlsJob(running.copy(phaseCount = 2)))
+        assertFalse(manual.controlsJob(running.copy(faultCode = "E1")))
+        assertFalse(manual.controlsJob(running.copy(jobActive = false, jobState = "")))
+        assertFalse(ManualScreen(activity) { }.controlsJob(running))
     }
 
     /**
