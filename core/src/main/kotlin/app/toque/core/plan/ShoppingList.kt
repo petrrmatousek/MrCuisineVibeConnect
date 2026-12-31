@@ -423,7 +423,7 @@ data class ShoppingList(
             val f = Portions.METRIC[metric]
             return listOf(when {
                 f == null -> ShoppingSource(ref, recipe.id, recipe.title, ShoppingKind.COUNT, q, name, unit)
-                metric.endsWith("g") -> ShoppingSource(ref, recipe.id, recipe.title, ShoppingKind.MASS, q * f, name)
+                metric.endsWith("g") || metric.startsWith("gram") -> ShoppingSource(ref, recipe.id, recipe.title, ShoppingKind.MASS, q * f, name)
                 else -> ShoppingSource(ref, recipe.id, recipe.title, ShoppingKind.VOLUME, q * f, name)
             })
         }

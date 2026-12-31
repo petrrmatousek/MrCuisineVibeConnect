@@ -43,7 +43,9 @@ object Portions {
         return min..base * 2
     }
 
-    internal val METRIC = mapOf("g" to 1.0, "mg" to 0.001, "kg" to 1000.0, "ml" to 1.0, "cl" to 10.0, "dl" to 100.0, "l" to 1000.0)
+    internal val METRIC = mapOf("g" to 1.0, "mg" to 0.001, "kg" to 1000.0, "ml" to 1.0, "cl" to 10.0, "dl" to 100.0, "l" to 1000.0,
+        // Tchèque, écrit en toutes lettres : « 150 gramů », « ½ litru ».
+        "gram" to 1.0, "gramy" to 1.0, "gramů" to 1.0, "litr" to 1000.0, "litru" to 1000.0, "litry" to 1000.0, "litrů" to 1000.0)
     private val GLYPHS = listOf(0.25 to "¼", 0.5 to "½", 0.75 to "¾")
 
     /** Poids ou volume (g ou ml) arrondi comme dans une recette écrite à la main. */
@@ -140,6 +142,10 @@ object Portions {
         fun replaceMatch(text: String, m: MatchResult): String {
             val (low, dash, qtyStr, gap, unit) = m.destructured
             val fromVal = QuantityLinks.parse(qtyStr) ?: return m.value
+            // « pomocí 2 lžic vytvarujte » (tchèque : à l'aide de 2 cuillères) : un ustensile.
+            if (text.substring(0, m.range.first).trimEnd().endsWith("pomocí", ignoreCase = true)) return m.value
+            // « 1 a ½ lžičky » (tchèque) : un seul nombre, pas une fourchette.
+            if (dash.trim() == "a" && fromVal < 1) return m.value
             if (low.isEmpty() && splitNumber(text, m.range.first, qtyStr)) return m.value
             val scaled = scaleCountNum(qtyStr, false, f, language)
             val toVal = QuantityLinks.parse(scaled) ?: fromVal
@@ -164,6 +170,8 @@ object Portions {
             if (i.qty.isBlank() || !isCount(i.unit)) continue
             val uNorm = i.unit.trim()
             if (uNorm.isNotEmpty() && isCulinaryUnit(uNorm)) continue
+            // « ½ | lžičky soli » : la cuillère est dans le nom ; elle suit déjà [scaleCulinaryText].
+            if (uNorm.isEmpty() && nameUnit(i.name).isNotEmpty()) continue
             // « 2-3 œufs » : la borne haute.
             val q = QuantityLinks.parse(i.qty) ?: RANGE.matchEntire(i.qty.trim())?.let { QuantityLinks.parse(it.groupValues[3]) } ?: continue
             if (q <= 0.0) continue
@@ -337,7 +345,38 @@ object Portions {
         return CULINARY_UNIT_CI.matches(t) || t == "EL" || t == "TL"
     }
 
+    /** La mesure par laquelle commence le nom d'un ingrédient sans unité (« 1 | lžíce oleje » → « lžíce ») ; vide sinon. */
+    private fun nameUnit(name: String): String = NAME_UNIT.find(name.trim())?.groupValues?.get(1).orEmpty()
+
+    /** L'unité de [i], ou celle par laquelle son nom commence. */
+    internal fun unitOf(i: Ingredient): String = i.unit.ifBlank { nameUnit(i.name) }
+
+    /**
+     * Cuillères et pincées tchèques, dont la forme suit le nombre : 1 lžička, 2 lžičky, 5 lžiček, ½ lžičky. Le cas est
+     * gardé (« 2 lžičkami » → « 1 lžičkou »). Null si [phrase] n'en contient pas.
+     */
+    private fun agreeCzech(phrase: String, from: Double, to: Double, inList: Boolean): String? {
+        for (w in CZECH_WORD.findAll(phrase)) {
+            val word = w.value.lowercase()
+            val row = CZECH_SPOONS.firstOrNull { word in it } ?: continue
+            val col = row.indexOf(word)
+            val whole = to == floor(to)
+            val right = when {
+                to == from -> word
+                !whole -> row[FEW]
+                col == INSTR || col == INSTR_MANY -> row[if (to == 1.0) INSTR else INSTR_MANY]
+                col == LOC || col == LOC_MANY -> row[if (to == 1.0) LOC else LOC_MANY]
+                to == 1.0 -> if (inList) row[ONE] else row[ACC]
+                to in 2.0..4.0 -> row[FEW]
+                else -> row[MANY]
+            }
+            return if (right == word) phrase else phrase.replaceRange(w.range, right)
+        }
+        return null
+    }
+
     private fun agreePhrase(phrase: String, from: Double, to: Double, language: String): String {
+        agreeCzech(phrase, from, to, inList = false)?.let { return it }
         val lang = (language.ifBlank { I18n.code }).lowercase()
         if (lang.startsWith("fr")) return agree(phrase, from, to, language)
         if (lang.startsWith("en")) {
@@ -415,14 +454,15 @@ object Portions {
     private const val FRAC = "\\d+\\s*[½¼¾⅓⅔]|\\d+\\s*/\\s*\\d+|[½¼¾⅓⅔]"
     private const val QTY_PAT = "$FRAC|$NUMBER"
     /** Ce qui relie deux bornes : un tiret, ou un mot (« 80 à 100 g », « 2 bis 3 Eier », « 2 o 3 dientes »). */
-    private const val DASH = "\\s?[-–]\\s?|\\s+(?:à|ou|bis|oder|to|or|a|o|u|do|lub|до|або|чи)\\s+"
+    private const val DASH = "\\s?[-–]\\s?|\\s+(?:à|ou|bis|oder|to|or|a|o|u|do|až|nebo|lub|до|або|чи)\\s+"
     /** « 2–3 », « 150 - 200 ». */
     private val RANGE = Regex("([^-–]+?)($DASH)([^-–]+)")
     /** Une quantité, ou les deux bornes d'une fourchette (groupes : borne basse, tiret, quantité). */
     private const val AMOUNTS_PAT = "(?:(?<![\\p{L}\\d.,/½¼¾⅓⅔–-])($QTY_PAT)($DASH))?($QTY_PAT)"
     /** « 500 g », « 1,5 l », « 1 000 g », « ½ l », « 150–200 g » ; pas « 24 cm », « 2 gousses » ni « 3 l'oignon ». */
-    private val AMOUNT = Regex("$AMOUNTS_PAT\\s?(kg|mg|ml|cl|dl|g|l)(?![\\p{L}'’])", RegexOption.IGNORE_CASE)
-    private const val CULINARY_MOD = "(?:de\\s+)?(?:(?:big|small|large|heaped|heaping|level|generous|rounded|scant|flat|grosse?s?|petite?s?|große?n?|kleine?n?|gehäufte?n?|gestrichene?n?)\\s+)?"
+    private val AMOUNT = Regex("$AMOUNTS_PAT\\s?(kg|mg|ml|cl|dl|gramů|gramy|gram|litrů|litru|litry|litr|g|l)(?![\\p{L}'’])", RegexOption.IGNORE_CASE)
+    private const val CULINARY_MOD = "(?:de\\s+)?(?:(?:big|small|large|heaped|heaping|level|generous|rounded|scant|flat|grosse?s?|petite?s?|große?n?|kleine?n?|gehäufte?n?|gestrichene?n?|" +
+        "polévkov\\p{L}+|čajov\\p{L}+|kávov\\p{L}+|vrchovat\\p{L}+|zarovnan\\p{L}+|rovn(?:á|ou|é)|velk\\p{L}+|větší|mal\\p{L}+|menší)\\s+)?"
     private const val CULINARY_UNITS_PAT =
         "tablespoons?|teaspoons?|tbsps?|tsps?|fl\\.?\\s*oz\\.?|ounces?|oz\\.?|pounds?|lbs?\\.?|cups?|pinches?|dashes?|" +
             "cuillères?\\s+à\\s+(?:soupe|café)|c\\.\\s?à\\s?(?:soupe|café|[sc]\\.)|c\\.\\s?[sc]\\.|pincées?|" +
@@ -430,6 +470,7 @@ object Portions {
             "cucharaditas?|cucharadas?|cdtas?\\.?|cdas?\\.?|pizcas?|culleradet(?:a|es)|cullerad(?:a|es)|pessics?|" +
             "colher(?:es)?\\s+de\\s+(?:sopa|chá|café)|pitadas?|" +
             "cucchiain[oi]|cucchiaio|cucchiai|pizzichi?|pizzico|" +
+            "lžičk(?:ami|ách|ou|[ayu])|lžičce|lžiček|lžíc(?:emi|ích|[eií])|lžic|špetk(?:ami|ách|ou|[ayu])|špetce|špetek|" +
             "łyżeczk[ai]|łyżeczek|łyżk[ai]|łyżek|szczypt[ay]?|" +
             "ст\\.\\s?л\\.|ч\\.\\s?л\\.|столов(?:а|і|их)\\s+лож(?:ка|ки|ок)|чайн(?:а|і|их)\\s+лож(?:ка|ки|ок)|щіпк[аи]|щіпок"
     private val CULINARY_UNIT_CI = Regex("^(?:$CULINARY_UNITS_PAT)$", RegexOption.IGNORE_CASE)
@@ -449,6 +490,23 @@ object Portions {
         "culleradeta" to "culleradetes", "pessic" to "pessics", "colher" to "colheres", "pitada" to "pitadas",
         "cucchiaio" to "cucchiai", "cucchiaino" to "cucchiaini", "pizzico" to "pizzichi", "Prise" to "Prisen",
     )
+    private const val ONE = 0
+    private const val ACC = 1
+    private const val FEW = 2
+    private const val MANY = 3
+    private const val INSTR = 4
+    private const val INSTR_MANY = 5
+    private const val LOC = 6
+    private const val LOC_MANY = 7
+    /** Colonnes : 1 (nominatif, accusatif), 2 à 4 et fractions, 5 et plus, instrumental, locatif. */
+    private val CZECH_SPOONS = listOf(
+        listOf("lžička", "lžičku", "lžičky", "lžiček", "lžičkou", "lžičkami", "lžičce", "lžičkách"),
+        listOf("lžíce", "lžíci", "lžíce", "lžic", "lžící", "lžícemi", "lžíci", "lžících"),
+        listOf("špetka", "špetku", "špetky", "špetek", "špetkou", "špetkami", "špetce", "špetkách"),
+    )
+    private val CZECH_WORD = Regex("\\p{L}+")
+    /** « lžíce oleje », « gramů mouky » : la mesure au début du nom. */
+    private val NAME_UNIT = Regex("^$CULINARY_MOD($CULINARY_UNITS_PAT|gramů|gramy|gram|litrů|litru|litry|litr)(?![\\p{L}'’])", RegexOption.IGNORE_CASE)
     private const val POLISH_CHARS = "ąćęłńśźżĄĆĘŁŃŚŹŻ"
     private fun words(vararg lists: String): Set<String> =
         lists.flatMapTo(HashSet()) { l -> l.split(' ').map(QuantityLinks::norm) }.apply { remove("") }
@@ -467,6 +525,7 @@ object Portions {
         "deg degree degrees degré degrés grad grado grados grau graus gradi stopni stopnie c f fl",
         "cuillère cuillères cuillerée cuillerées percent pourcent prozent",
         "time times fois mal x vez veces vegada vegades volta volte vezes raz razy tour tours vuelta vueltas",
+        "minutu minutách minutami vteřina vteřinu vteřiny vteřin vteřinách sekundu hodina hodinu hodiny hodin hodinách den dny dnů dní stupeň stupně stupňů krát krok kroku porce porcí osob část části",
         "speed vitesse stufe geschwindigkeit velocidad velocitat velocità velocidade prędkość step étape schritt paso pas passo krok",
         "portion portions portionen ración raciones porción porciones ració racions porció porcions porzione porzioni porção porções dose porcja porcje porcji",
         "serving servings person persons people personen pers personne personnes persona personas persones persone pessoa pessoas osób osoby osoba",
@@ -477,6 +536,7 @@ object Portions {
     private val NON_INGREDIENT_PREFIX = words(
         "step étape schritt paso pas passo krok stage",
         "speed vitesse stufe geschwindigkeit velocidad velocitat velocità velocidade vel prędkość prędkości obroty turbo",
+        "krok kroku rychlost rychlosti stupeň stupni teplota teplotu",
         "level niveau nivel nivell livello nível poziom no n nr number numero número número setting mode program programme programm programa programma",
         "temperature température temperatur temperatura",
     )
@@ -486,6 +546,7 @@ object Portions {
         "and", "or", "then", "into", "onto", "with", "without", "for", "from", "until", "in", "on", "at", "to",
         "et", "ou", "puis", "dans", "sur", "avec", "sans", "pour", "jusqu", "und", "oder", "mit", "ohne", "bis", "y", "o", "con", "sin", "en", "a", "hasta", "e", "i", "senza", "amb", "sense", "com", "sem", "ou",
         "z", "bez", "oraz", "і", "та", "або", "без", "з",
+        "do", "na", "v", "ve", "s", "se", "nebo", "pak",
     )
     private val PREP_STOP = setOf("of", "the", "a", "an", "more", "extra", "remaining", "other", "de", "du", "des", "la", "le", "les")
     private val PARTITIVE_PREP = setOf("of", "de", "des", "du", "d", "der", "vom", "von", "della", "del", "dell", "di", "da", "do")
@@ -545,6 +606,13 @@ object Portions {
         return head + phrase.substring(cut)
     }
 
+    /** [agree] pour la liste d'ingrédients : aussi les cuillères tchèques au début de l'unité ou du nom. */
+    internal fun agreeListed(phrase: String, from: Double, to: Double, language: String): String {
+        val m = NAME_UNIT.find(phrase) ?: return agree(phrase, from, to, language)
+        val head = agreeCzech(m.value, from, to, inList = true) ?: return agree(phrase, from, to, language)
+        return head + phrase.substring(m.range.last + 1)
+    }
+
     /** Quantité comptée (pas un poids ni un volume) : l'accord s'applique. */
     fun isCount(unit: String): Boolean = METRIC[unit.trim().lowercase()] == null
 
@@ -602,17 +670,18 @@ fun Recipe.forServings(people: Int): Recipe {
     val f = people.toDouble() / servings
     val groups = ingredients.map { g ->
         g.copy(items = g.items.map { i ->
-            val q = Portions.scaleQty(i.qty, i.unit, f, language) ?: return@map i
+            val measure = Portions.unitOf(i)
+            val q = Portions.scaleQty(i.qty, measure, f, language) ?: return@map i
             // « 1 oignon » → « 2 oignons » : sur l'unité si c'est un mot (« pincée »), sinon sur le nom.
             val from = QuantityLinks.parse(i.qty)
             val to = QuantityLinks.parse(q)
-            val count = from != null && to != null && Portions.isCount(i.unit)
+            val count = from != null && to != null && Portions.isCount(measure)
             val wordUnit = i.unit.isNotBlank() && i.unit.trim().all { it.isLetter() }
             i.copy(
                 qty = q,
-                originalQty = if (i.originalQty.isBlank()) "" else Portions.scaleQty(i.originalQty, i.unit, f, language) ?: i.originalQty,
-                unit = if (count && wordUnit) Portions.agree(i.unit, from!!, to!!, language) else i.unit,
-                name = Portions.scaleName(if (count && i.unit.isBlank()) Portions.agree(i.name, from!!, to!!, language) else i.name, f),
+                originalQty = if (i.originalQty.isBlank()) "" else Portions.scaleQty(i.originalQty, measure, f, language) ?: i.originalQty,
+                unit = if (count && wordUnit) Portions.agreeListed(i.unit, from!!, to!!, language) else i.unit,
+                name = Portions.scaleName(if (count && i.unit.isBlank()) Portions.agreeListed(i.name, from!!, to!!, language) else i.name, f),
             )
         })
     }

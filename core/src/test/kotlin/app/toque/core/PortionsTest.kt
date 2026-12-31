@@ -3,6 +3,7 @@ package app.toque.core
 import app.toque.core.recipes.Ingredient
 import app.toque.core.recipes.IngredientGroup
 import app.toque.core.recipes.Portions
+import app.toque.core.recipes.QuantityLinks
 import app.toque.core.recipes.Recipe
 import app.toque.core.recipes.RecipeAdjustments
 import app.toque.core.recipes.Step
@@ -288,5 +289,34 @@ class PortionsTest {
         check("it", emptyList(), "Metti 1 cucchiaio d'olio e ½ cucchiaino di sale.", "Metti 2 cucchiai d'olio e 1 cucchiaino di sale.")
         check("es", emptyList(), "Añade 1 cda. de aceite y ½ cdta. de sal.", "Añade 2 cda. de aceite y 1 cdta. de sal.")
         check("fr", listOf(Ingredient("300", "", "grammes de carottes")), "Mettre 300 grammes de carottes.", "Mettre 600 grammes de carottes.")
+    }
+
+    /** Recettes Lidl en tchèque : la cuillère est dans le nom de l'ingrédient (« ½ | lžičky soli »). */
+    @Test fun czechSpoonsFollowThePortions() {
+        fun item(text: String) = QuantityLinks.split(Ingredient(name = text))
+        fun line(i: Ingredient) = listOf(i.qty, i.unit, i.name).filter { it.isNotBlank() }.joinToString(" ")
+        val pizza = Recipe(
+            id = "web-1375119", title = "Pizza Margherita", servings = 2,
+            ingredients = listOf(IngredientGroup("", listOf("½ lžičky soli", "2 lžíce olivového oleje", "1 špetka cukru", "250 g mouky", "6 lžic rajčat", "2 vejce").map(::item))),
+            steps = listOf(Step("Přidejte 2 lžíce olivového oleje a ½ lžičky soli."), Step("Vmíchejte 6 lžic rajčat a 1 špetku cukru, mixujte 2 minuty.")),
+        )
+        val half = pizza.forServings(1)
+        assertEquals(listOf("¼ lžičky soli", "1 lžíce olivového oleje", "½ špetky cukru", "125 g mouky", "3 lžíce rajčat", "1 vejce"), half.allIngredients.map(::line))
+        assertEquals(listOf("Přidejte 1 lžíci olivového oleje a ¼ lžičky soli.", "Vmíchejte 3 lžíce rajčat a ½ špetky cukru, mixujte 2 minuty."), half.steps.map { it.text })
+        val double = pizza.forServings(4)
+        assertEquals(listOf("1 lžička soli", "4 lžíce olivového oleje", "2 špetky cukru", "500 g mouky", "12 lžic rajčat", "4 vejce"), double.allIngredients.map(::line))
+        assertEquals("Přidejte 4 lžíce olivového oleje a 1 lžičku soli.", double.steps[0].text)
+    }
+
+    @Test fun czechStepTextIsScaledOnceAndTimesStay() {
+        fun twice(t: String) = Portions.scaleText(t, 2.0, "cs", listOf(Ingredient("1", "", "vrchovatá lžíce mouky"), Ingredient("2", "", "vejce")))
+        // L'adjectif garde sa forme.
+        assertEquals("Přidejte 2 vrchovatou lžíce mouky.", twice("Přidejte 1 vrchovatou lžíci mouky."))
+        assertEquals("Smíchejte se 2 lžičkami oleje.", twice("Smíchejte se 1 lžičkou oleje."))
+        assertEquals("Přidejte 2 až 4 lžíce vody.", twice("Přidejte 1 až 2 lžíce vody."))
+        assertEquals("Přilijte 300 gramů vody a 1 litru mléka.", twice("Přilijte 150 gramů vody a ½ litru mléka."))
+        assertEquals("Pomocí 2 lžic vytvarujte noky.", twice("Pomocí 2 lžic vytvarujte noky."))
+        assertEquals("Přidejte 1 a ½ lžičky soli.", twice("Přidejte 1 a ½ lžičky soli."))
+        assertEquals("Vařte 2 minuty vejce, pak 1 hodinu chlaďte.", twice("Vařte 2 minuty vejce, pak 1 hodinu chlaďte."))
     }
 }
