@@ -20,6 +20,9 @@ second preference store, hardware writer or companion protocol change.
 - Display names are translated at read time using French source keys and the
   existing `tr` system. English and Spanish are covered, as are the other bundled
   languages. IDs never depend on the current language.
+- Light Red (`red-light`, accent `#B61E39`) and Dark Red (`red-dark`, accent `#CC2A48`) are carmine themes in the
+  spirit of the stock app. Because Start is red there, the stop button has its own colours (`stop`/`onStop`):
+  anthracite on the light one, white on the dark one. In every other theme `stop` is `danger`.
 - Christmas uses an evergreen background with cranberry-red surface gradients,
   gold bevels and raised controls with 4 reference pixels of native elevation.
   Home icons use readable gold accent ink. Flat Dark has no gradient variation

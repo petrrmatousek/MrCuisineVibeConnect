@@ -902,7 +902,9 @@ one of its ten colours (`RobotLooks.ACCENTS`, the same as `Ui.ACCENTS`:
 `#FF8A3D #FFB547 #E8D44D #8BD85F #3DDCB0 #4FC3F7 #6E9BFF #B48CFF #F2639A #FF6F61`), or any colour that passes the
 guard of the colour wheel (`core/.../look/ColourWheel.accepts`): the text drawn on it (12 % of each channel, the
 robot's `ON_ACCENT` rule) has 4.5:1 on it, and it has 4.5:1 as text on the dark surface `#131D2E`. Every colour of
-the wheel passes; dark colours (navy `#1A237E`, burgundy `#800020`, black) do not: `400 bad_request`, nothing applied.
+the wheel passes; dark colours (navy `#1A237E`, burgundy `#800020`, black) do not: `400 bad_request`, nothing applied. The accents of the red themes
+(`RobotLooks.THEME_ACCENTS`: `#B61E39 #CC2A48`) are darker than the guard allows and are taken only while the robot
+wears that theme, so that a phone can send back the colour it was told.
 Colours outside the ten are taken only by a robot that says so with `robot.anyAccent` (section 4, since the colour
 wheel); a robot that does not answers `400 bad_request` « Couleur inconnue », nothing applied, and a robot from before
 the wheel answers `400` to them too. A phone offers a colour outside the ten only to a robot with `robot.anyAccent`.

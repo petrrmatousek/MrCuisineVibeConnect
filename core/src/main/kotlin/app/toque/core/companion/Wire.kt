@@ -980,10 +980,16 @@ data class AppearanceRequest(val accent: String? = null, val theme: String? = nu
 object RobotLooks {
     val ACCENTS: List<String> = listOf("#FF8A3D", "#FFB547", "#E8D44D", "#8BD85F", "#3DDCB0", "#4FC3F7", "#6E9BFF", "#B48CFF", "#F2639A", "#FF6F61")
 
-    /** « #RRGGBB » (déjà en majuscules) : une des dix, ou une couleur qui passe la garde de la roue. */
+    /**
+     * L'accent des thèmes rouges (app/…/ui/ThemePalette.kt), trop sombre pour la garde de la roue : un téléphone qui
+     * renvoie la couleur annoncée par le robot n'est pas refusé. Le robot ne la prend que sous le thème qui la porte.
+     */
+    val THEME_ACCENTS: List<String> = listOf("#B61E39", "#CC2A48")
+
+    /** « #RRGGBB » (déjà en majuscules) : une des dix, celle d'un thème, ou une couleur qui passe la garde de la roue. */
     fun accepts(hex: String): Boolean {
         if (hex.isEmpty() || RobotWire.accent(hex) != hex) return false
-        return hex in ACCENTS || ColourWheel.accepts((0xFF shl 24) or hex.substring(1).toInt(16))
+        return hex in ACCENTS || hex in THEME_ACCENTS || ColourWheel.accepts((0xFF shl 24) or hex.substring(1).toInt(16))
     }
 }
 

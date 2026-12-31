@@ -344,7 +344,7 @@ object Ui {
         val (bg, fg) = when (style) {
             Style.PRIMARY -> ACCENT to ON_ACCENT
             Style.SECONDARY -> SURFACE3 to TEXT
-            Style.DANGER -> DANGER to Color.WHITE
+            Style.DANGER -> theme.stop to theme.onStop
             Style.GHOST -> Color.TRANSPARENT to TEXT2
             Style.COOL -> COOL to ON_COOL
         }

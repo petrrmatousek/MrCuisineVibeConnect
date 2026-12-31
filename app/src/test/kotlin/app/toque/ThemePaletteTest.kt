@@ -68,6 +68,16 @@ class ThemePaletteTest {
         }
     }
 
+    @Test fun redThemesStayReadableOnEverySurface() {
+        for (theme in listOf(ThemePalettes.redLight, ThemePalettes.redDark)) {
+            Ui.setTheme(theme.id)
+            assertEquals(theme.accent, Ui.ACCENT)
+            for (back in listOf(theme.bg, theme.surface, theme.surface2, theme.surface3) + theme.bgGradient)
+                for (ink in listOf(theme.text, theme.text2, theme.text3, theme.danger, theme.warn, theme.ok, theme.cool, Ui.ACCENT_INK))
+                    assertTrue("${theme.id}: ${Integer.toHexString(ink)} sur ${Integer.toHexString(back)}", ColourWheel.contrast(ink, back) >= 4.5)
+        }
+    }
+
     @Test fun softClassicHasReadableInkAndReliefWithoutChangingControlGeometry() {
         val context = RuntimeEnvironment.getApplication()
         Ui.setTheme("original")

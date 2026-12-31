@@ -121,6 +121,8 @@ class PhoneSetsAppearanceTest {
 
     @Test fun theRobotColoursAreTheContractOnes() {
         assertEquals(RobotLooks.ACCENTS, Ui.ACCENTS.map { String.format("#%06X", it and 0xFFFFFF) })
+        // Tout accent de thème que la garde de la roue refuserait est au contrat.
+        assertEquals(RobotLooks.THEME_ACCENTS, Ui.themes.map { it.accent }.filter { !Ui.accepts(it) }.map { String.format("#%06X", it and 0xFFFFFF) })
     }
 
     @Test fun aLookFromAPhoneRebuildsTheInterfaceAndStaysOnHome() {

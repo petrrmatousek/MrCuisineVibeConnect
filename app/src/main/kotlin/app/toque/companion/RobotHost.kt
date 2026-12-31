@@ -207,7 +207,7 @@ class RobotHost(
     override fun setAppearance(accent: String?, theme: String?): CommandResult {
         val f = appearance ?: return super.setAppearance(accent, theme)
         val color = accent?.let { (0xFF shl 24) or it.substring(1).toInt(16) }
-        if (color != null && !Ui.accepts(color)) return CommandResult.refuse("bad_request", tr("Couleur inconnue"))
+        if (color != null && color != Ui.ACCENT && !Ui.accepts(color)) return CommandResult.refuse("bad_request", tr("Couleur inconnue"))
         val light = theme?.let { it == "light" }
         return command { done -> done(f(color, light)) }
     }

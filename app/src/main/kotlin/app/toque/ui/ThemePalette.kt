@@ -39,6 +39,9 @@ data class ThemePalette(
     val ringTint: RingLook.Tint = RingLook.Tint.WHITE,
     val ringStandbyTint: RingLook.Tint = RingLook.Tint.WHITE,
     val faultBorder: Int = 0xFF6B2529.toInt(),
+    /** Fond et texte du bouton d'arrêt : à part de [danger] quand l'accent est lui-même rouge (Démarrer ≠ Arrêter). */
+    val stop: Int = danger,
+    val onStop: Int = 0xFFFFFFFF.toInt(),
 ) {
     enum class Direction { DIAGONAL, VERTICAL }
     /** Resolve on every read so changing language does not leave a cached label. */
@@ -135,6 +138,31 @@ internal object ThemePalettes {
         cardHighlight = 0xFFFFFFFF.toInt(), cardElevation = 4f, raisedControls = true,
         accent = 0xFFFFB018.toInt(), onAccent = 0xFF30220C.toInt(),
     )
-    val all: List<ThemePalette> = listOf(original, light, flatDark, christmas, softClassic)
+    /** Carmin sur blanc rosé, dans l'esprit de l'appli d'origine. Arrêter y est anthracite, jamais comme Démarrer. */
+    val redLight = light.copy(
+        id = "red-light", nameKey = trKey("Rouge clair"),
+        bg = 0xFFFCF6F7.toInt(), surface = 0xFFFFFFFF.toInt(),
+        surface2 = 0xFFF8ECEE.toInt(), surface3 = 0xFFF2E1E5.toInt(),
+        stroke = 0xFFE3CBD1.toInt(), text = 0xFF2B1D21.toInt(),
+        text2 = 0xFF66505A.toInt(), text3 = 0xFF735C64.toInt(),
+        bgGradient = listOf(0xFFFFFFFF.toInt(), 0xFFFEF7F7.toInt(), 0xFFF9E8EB.toInt()),
+        // Un peu plus foncées que sur le thème clair : lisibles sur les surfaces rosées.
+        cool = 0xFF0A6498.toInt(), ok = 0xFF0C6B43.toInt(), warn = 0xFF8A4F00.toInt(), danger = 0xFFB3201F.toInt(),
+        accent = 0xFFB61E39.toInt(), onAccent = 0xFFFFFFFF.toInt(),
+        stop = 0xFF2B1D21.toInt(), onStop = 0xFFFFFFFF.toInt(),
+    )
+    /** Le même carmin, un peu éclairci, sur un fond sombre. Arrêter y est blanc. */
+    val redDark = original.copy(
+        id = "red-dark", nameKey = trKey("Rouge sombre"),
+        bg = 0xFF140B0E.toInt(), surface = 0xFF221619.toInt(),
+        surface2 = 0xFF2C1D21.toInt(), surface3 = 0xFF38262B.toInt(),
+        stroke = 0xFF523840.toInt(), text = 0xFFFAF4F5.toInt(),
+        text2 = 0xFFCDB9BE.toInt(), text3 = 0xFFB29DA3.toInt(),
+        bgGradient = listOf(0xFF3A121D.toInt(), 0xFF200E14.toInt(), 0xFF12090B.toInt()),
+        accent = 0xFFCC2A48.toInt(), onAccent = 0xFFFFFFFF.toInt(),
+        danger = 0xFFFF7A7E.toInt(),
+        stop = 0xFFFFFFFF.toInt(), onStop = 0xFF2B1D21.toInt(),
+    )
+    val all: List<ThemePalette> = listOf(original, light, flatDark, christmas, softClassic, redLight, redDark)
     fun resolve(id: String): ThemePalette = all.firstOrNull { it.id == id } ?: original
 }

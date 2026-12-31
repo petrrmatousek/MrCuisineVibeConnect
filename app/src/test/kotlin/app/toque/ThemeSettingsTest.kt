@@ -1,6 +1,9 @@
 package app.toque
 
 import android.content.ComponentName
+import app.toque.core.machine.Programs
+import app.toque.core.protocol.Direction
+import app.toque.ui.screens.ProgramsScreen
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -94,7 +97,7 @@ class ThemeSettingsTest {
 
     @Test fun selectorPersistsEachThemeAndKeepsSettingsOpen() {
         start()
-        for (id in listOf("christmas", "flat-dark", "light", "soft-classic", "original")) {
+        for (id in listOf("christmas", "flat-dark", "light", "soft-classic", "red-light", "red-dark", "original")) {
             val before = activity
             choose(id)
             assertNotSame(before, activity)
@@ -164,6 +167,10 @@ class ThemeSettingsTest {
 
     @Test fun christmasRendersHomeManualAndSettingsInThreeLanguages() = renderThemeScreens("christmas")
 
+    @Test fun redLightRendersHomeManualAndSettingsInThreeLanguages() = renderThemeScreens("red-light")
+
+    @Test fun redDarkRendersHomeManualAndSettingsInThreeLanguages() = renderThemeScreens("red-dark")
+
     // Exercise the same navigation and localized screens for both raised themes.
     private fun renderThemeScreens(themeId: String) {
         start()
@@ -194,6 +201,17 @@ class ThemeSettingsTest {
             render("home-$language")
             activity.push(ManualScreen(activity))
             render("manual-$language")
+            if (language == "fr") {
+                activity.push(ProgramsScreen(activity))
+                render("programs")
+                activity.back()
+                app.machine.start(Programs.manual(1, 0, Direction.CLOCKWISE, 60_000)) {}
+                val until = System.currentTimeMillis() + 5000
+                while (!app.machine.snapshot.running && System.currentTimeMillis() < until) { idle(); Thread.sleep(30) }
+                render("running")
+                app.machine.stop()
+                while (app.machine.snapshot.running && System.currentTimeMillis() < until + 5000) { idle(); Thread.sleep(30) }
+            }
             assertEquals(themeId, app.prefs.themeId)
             assertEquals(Ui.theme.accent, Ui.ACCENT)
         }
