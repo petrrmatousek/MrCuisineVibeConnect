@@ -52,7 +52,17 @@ object AiProviders {
         text = listOf("mistral-large-4-0"),
         search = "mistral-small-latest", recipe = "mistral-large-4-0",
         image = emptyList())
-    val all = listOf(OPENAI, MISTRAL)
+    /**
+     * Documentation Anthropic du 29/12/2026. Claude écrit et lit, mais ne transcrit pas la voix et ne crée pas d'image :
+     * ces deux listes sont vides. Haiku comprend les recherches. Pour les recettes : Sonnet d'office, Opus en plus fort,
+     * et Haiku au choix, vingt fois moins cher que Sonnet au jeton ; sa qualité pour une recette n'est pas éprouvée.
+     */
+    val ANTHROPIC = AiProvider("anthropic", "Anthropic (Claude)", "api.anthropic.com",
+        transcription = emptyList(),
+        text = listOf("claude-sonnet-5-6", "claude-opus-5-6", "claude-haiku-5-5"),
+        search = "claude-haiku-5-5", recipe = "claude-sonnet-5-6",
+        image = emptyList())
+    val all = listOf(OPENAI, MISTRAL, ANTHROPIC)
     /** Le fournisseur [id] ; OpenAI pour un identifiant inconnu (réglage d'une autre version). */
     fun of(id: String?): AiProvider = all.firstOrNull { it.id == id } ?: OPENAI
     /** Ceux qui savent transcrire, écrire, créer une image. */
@@ -61,7 +71,7 @@ object AiProviders {
     val forImages: List<AiProvider> get() = all.filter { it.image.isNotEmpty() }
 }
 
-/** Tarifs standard USD documentés les 21 et 22/12/2026, estimations indépendantes de la facturation. */
+/** Tarifs standard USD documentés les 21 et 22/12/2026 (Anthropic : le 29/12/2026), estimations indépendantes de la facturation. */
 object AiModels {
     /** Modèles qui acceptent « reasoning.effort = none » (documentation du 21/12/2026) ; gpt-6.2-sol le refuse. */
     val withoutReasoning = setOf("gpt-6-luna", "gpt-6.1-terra")
@@ -79,6 +89,9 @@ object AiModels {
         "gpt-6.2-sol" -> 2.0 to 10.0
         "mistral-small-latest" -> 0.15 to 0.60
         "mistral-large-4-0" -> 0.70 to 2.10
+        "claude-haiku-5-5" -> 0.10 to 0.50
+        "claude-sonnet-5-6" -> 2.0 to 10.0
+        "claude-opus-5-6" -> 4.0 to 20.0
         else -> null
     }
     fun audioCost(model: String, seconds: Double): Double? = audioRate(model)?.let { it * seconds / 60.0 }
@@ -311,8 +324,41 @@ object AiProtocol {
             "strict" to true, "schema" to schemaOf(ask))),
     ))
 
+    /** Version de l'API d'Anthropic, envoyée avec chaque demande (en-tête « anthropic-version »). */
+    const val ANTHROPIC_VERSION = "2026-10-21"
+
     /**
-     * Le motif d'un refus, sous les formes des deux services : OpenAI ({"error":{code,param,message}}) et Mistral
+     * Demande à l'API « messages » d'Anthropic, le schéma imposé par le service. L'effort est toujours écrit : sans
+     * lui, ces modèles réfléchissent davantage. Leur réflexion ne se coupe pas et compte dans « max_tokens » : une
+     * recherche garde donc la marge de [SEARCH_REASONING_TOKENS].
+     */
+    fun anthropicRequest(model: String, instructions: String, input: String, ask: Ask): String = Json.write(mapOf(
+        "model" to model,
+        "max_tokens" to when (ask) {
+            Ask.RECIPE -> RECIPE_TOKENS
+            Ask.TIDY -> TIDY_TOKENS
+            Ask.SEARCH -> SEARCH_REASONING_TOKENS
+        },
+        "system" to instructions,
+        "messages" to listOf(mapOf("role" to "user", "content" to input)),
+        "output_config" to mapOf("effort" to "low",
+            "format" to mapOf("type" to "json_schema", "schema" to schemaOf(ask))),
+    ))
+
+    /**
+     * Le texte de la réponse d'Anthropic : les morceaux « text » seulement, la réflexion est laissée de côté. Seule une
+     * réponse terminée (« end_turn ») est lue : ni coupée (« max_tokens »), ni refusée, ni hors du schéma demandé.
+     */
+    fun anthropicText(raw: String): String {
+        val root = Json.parse(raw).obj()
+        require(root.str("stop_reason") == "end_turn")
+        return root["content"].list().map { it.obj() }.filter { it.str("type") == "text" }
+            .mapNotNull { it.str("text") }.joinToString("").also { require(it.isNotBlank()) }
+    }
+
+    /**
+     * Le motif d'un refus, sous les formes des services : OpenAI ({"error":{code,param,message}}), Anthropic
+     * ({"error":{type,message}}) et Mistral
      * ({"message","type","param","code"}, {"detail":"…"} ou {"detail":[{"loc","msg","type"}]}).
      */
     private class Refusal(val code: String, val param: String, val message: String)
@@ -332,7 +378,7 @@ object AiProtocol {
     }
 
     /**
-     * Tout ce qui ressemble à une clé : « sk-… » d'OpenAI, et toute longue suite de lettres et de chiffres
+     * Tout ce qui ressemble à une clé : « sk-… » d'OpenAI et d'Anthropic, et toute longue suite de lettres et de chiffres
      * (clé Mistral). Un nom de modèle, avec ses tirets, reste lisible.
      */
     private fun withoutKeys(text: String): String =
@@ -590,6 +636,9 @@ object AiProtocol {
         return ShopTidy.Answer(sections, found)
     }
 
+    /** Dès ce poids, une recette IA fait peser l'ingrédient ; en dessous, la balance du robot est trop peu précise. */
+    private const val WEIGH_FROM_G = 10
+
     /**
      * Les consignes d'une création ou d'une modification de recette pour [robot] (son nom, dit au modèle), dans
      * la langue [language], avec les températures de sa table.
@@ -628,8 +677,14 @@ object AiProtocol {
         accessory blade or whisk.
         Heated or reverse speed <=${minOf(Limits.MAX_SPEED_HEATED, Limits.MAX_SPEED_REVERSE)}; whisk speed <=${Accessory.WHISK.maxSpeed}; no-stir heating <=${Mcc.celsiusForLevel(Limits.MAX_TEMP_LEVEL_NO_STIR)}C; speed above 6 <=${Limits.MAX_MS_HIGH_SPEED / 1000} seconds.
         Speed 0 with tempC 0 is invalid. No Turbo, automatic commands, or invented device operations.
-        Weigh is null except on a step that weighs one ingredient straight into the bowl on the built-in scale
-        (label: the ingredient, grams: the amount), never into another container. Never combine weigh and machine.
+        Use the built-in scale: every ingredient of $WEIGH_FROM_G g or more that goes into the bowl, or into the simmering
+        basket set in the bowl, gets its own weigh step at the moment it is added (label: the ingredient, grams: the
+        amount), before the machine step that uses it. So a machine step never adds a weighable ingredient in its text:
+        "Add 40 g ginger and chop" is a weigh step for the ginger, then a machine step "Chop.". Give liquids and
+        everything else that can be weighed in grams, in the ingredient list too (100 ml water = 100 g).
+        Weigh is null on all other steps: pieces, spoons and pinches, amounts under $WEIGH_FROM_G g, anything already weighed
+        or put back into the bowl, and whatever goes into another container (pan, plate, separate bowl).
+        One ingredient per weigh step. Never combine weigh and machine.
         Provide 1–20 servings, 1–600 totalMinutes, difficulty 1–3, language as ISO code.
         With an original recipe, apply the request and keep the rest of its content; its machine steps must still
         follow the settings rules above. Respect the user's changes and constraints.
