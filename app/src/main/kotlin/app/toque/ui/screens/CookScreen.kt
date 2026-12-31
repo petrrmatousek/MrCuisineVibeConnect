@@ -55,6 +55,9 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         /** Début des clés gardées pour l'étape [i] de la recette [id] (« J'ai vérifié ce réglage », « Utiliser … »). */
         fun stepKey(id: String, i: Int): String = "$id|$i|"
 
+        /** Préchauffage de la vapeur au plus long, comme les 10 min fixes de l'appli d'origine. */
+        private const val STEAM_PREHEAT_S = (app.toque.core.machine.Limits.MAX_MS_STEAM_PREHEAT / 1000).toInt()
+
         /** Tare au couvercle enlevé : écart toléré autour de zéro, et poids du couvercle au moins (balance sous zéro). */
         private const val LID_TARE_SLACK_G = 15
         private const val LID_MIN_G = 100
@@ -156,6 +159,19 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     private val handSeconds: IntArray by lazy {
         IntArray(recipe.steps.size) { i -> recipe.steps[i].let { st -> if (st.machine == null) StepDurations.find(st.text) ?: 0 else 0 } }
     }
+    /** Étapes où la personne travaille sans durée écrite ; si toutes ont un réglage, le geste vient avant chaque départ. */
+    private val gestures: BooleanArray by lazy {
+        val n = recipe.steps.size
+        val byHand = BooleanArray(n) { recipe.steps[it].machine == null && handSeconds[it] == 0 }
+        if (byHand.any { it }) byHand else BooleanArray(n) { recipe.steps[it].machine != null && !continues(it) }
+    }
+    private val gestureShare: Int by lazy {
+        val n = recipe.steps.size
+        RecipeFinish.gestureShare(recipe.totalMinutes, RecipeFinish.remainingSeconds(0, n, ::machineSeconds, { handSeconds[it] }, emptySet()),
+            gestures.count { it })
+    }
+    /** Depuis quand l'étape affichée l'est : son geste, ou son repos, est déjà entamé. */
+    private var stepSince = SystemClock.elapsedRealtime()
     private val finishFormat by lazy { android.text.format.DateFormat.getTimeFormat(c) }
     /** Minute de fin estimée affichée (-1 : rien, -2 : pas encore calculée). */
     private var finishShownMin = -2L
@@ -370,6 +386,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         if (recipe.aiAssisted) hotBlendOk = false
         val from = if (i > index) Motion.From.RIGHT else Motion.From.LEFT
         index = i
+        stepSince = SystemClock.elapsedRealtime()
         weighArmed = false
         lidTarePending = false
         a.prefs.guidedRecipe = recipe.id
@@ -423,13 +440,35 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         a.machine.tare(auto = true)
     }
 
-    /** « fin estimée vers 20:10 » : l'heure du robot plus le temps connu qui reste ([RecipeFinish]). */
+    /** Durée de l'étape machine [i], préchauffage de la vapeur compris quand Toque le fait (Connect). */
+    private fun machineSeconds(i: Int): Int {
+        val m = machine(i) ?: return 0
+        val preheat = m.program == StepProgram.STEAM && a.prefs.steamPreheat && a.prefs.robot.capabilities.measuresTemperature
+        return m.seconds + if (preheat) STEAM_PREHEAT_S else 0
+    }
+
+    /** Ce qu'il reste d'un repos écrit dans l'étape [i] : son minuteur s'il tourne, sinon depuis qu'on y est. */
+    private fun handLeft(i: Int): Int {
+        val s = handSeconds[i]
+        if (s == 0 || i != index) return s
+        val timers = Timers.of(a)
+        val timer = timers.running.firstOrNull { it.key == timerLabel(i) }
+        return if (timer != null) (timer.remaining(timers.now()) / 1000).toInt() else (s - stepSpentS()).coerceAtLeast(0).toInt()
+    }
+
+    private fun stepSpentS(): Long = (SystemClock.elapsedRealtime() - stepSince) / 1000
+
+    /** « fin estimée vers 20:10 » : l'heure du robot, plus le temps connu et celui des gestes qui restent ([RecipeFinish]). */
     private fun showFinish(s: Snapshot) {
         if (!::finish.isInitialized) return
         val n = recipe.steps.size
         val running = launchedActive(s)
-        val left = if (n == 0) 0L else RecipeFinish.remainingSeconds(index, n, { machine(it)?.seconds ?: 0 }, { handSeconds[it] }, done,
-            if (running) launchedStep until launchedStep + launchedCount else null, if (running) s.remainingMs / 1000 else 0)
+        val covered = if (running) launchedStep until launchedStep + launchedCount else null
+        val runningLeft = if (!running) 0L else s.remainingMs / 1000 +
+            if (s.preheating) (STEAM_PREHEAT_S - s.preheatElapsedMs / 1000).coerceAtLeast(0) else 0L
+        val known = if (n == 0) 0L else RecipeFinish.remainingSeconds(index, n, ::machineSeconds, ::handLeft, done, covered, runningLeft)
+        // Plus aucune durée connue : quelques gestes seulement, pas d'heure à annoncer.
+        val left = if (known <= 0) 0L else known + RecipeFinish.gestureSeconds(index, n, { gestures[it] }, gestureShare, stepSpentS(), done, covered)
         val minute = if (left <= 0 || !app.toque.TimeSync.plausible()) -1L else (System.currentTimeMillis() + left * 1000) / 60_000L
         if (minute == finishShownMin) return
         finishShownMin = minute
@@ -1126,6 +1165,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         launchedCount = 1
         if (index != finished) {
             index = finished
+            stepSince = SystemClock.elapsedRealtime()
             a.prefs.guidedStep = index
             hotAsked.clear()
             weighArmed = false

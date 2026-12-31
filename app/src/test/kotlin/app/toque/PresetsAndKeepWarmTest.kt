@@ -244,6 +244,39 @@ class PresetsAndKeepWarmTest {
         assertTrue(all(decor, TextView::class.java).any { it.isShown && "Version modifiée pour ce robot" in it.text })
     }
 
+    /** Fin estimée : le temps des gestes en fait partie, et un repos entamé ne recommence pas à chaque seconde. */
+    @Test fun theEstimatedEndCountsTheWorkBetweenSteps() {
+        start()
+        val steps = listOf(
+            Step("Verser l'eau.", weigh = Weigh("eau", 500)),
+            Step("Éplucher les pommes de terre."),
+            Step("Cuire.", machine = StepMachine(seconds = 600, speed = 1, tempC = 100)),
+            Step("Laisser reposer 10 min."),
+        )
+        activity.push(CookScreen(activity, Recipe(id = "perso-fin", title = "Purée", totalMinutes = 26, source = RecipeSource.USER, steps = steps), 0))
+        layout()
+        fun end(): Int = all(decor, TextView::class.java).single { it.isShown && it.text.startsWith("fin estimée vers") }.text.toString()
+            .substringAfterLast(' ').split(':').let { it[0].toInt() * 60 + it[1].toInt() }
+        fun saidIn(): Int {
+            val now = java.util.Calendar.getInstance().let { it.get(java.util.Calendar.HOUR_OF_DAY) * 60 + it.get(java.util.Calendar.MINUTE) }
+            return Math.floorMod(end() - now, 24 * 60)
+        }
+        // 20 min écrites et 6 min de gestes ; sans eux, l'écran disait 20.
+        assertTrue("dans ${saidIn()} min", saidIn() in 25..26)
+        press(button("Suivant"))
+        if (texts("Passer").isNotEmpty()) press(button("Passer"))
+        assertTrue("dans ${saidIn()} min", saidIn() in 22..23)
+        press(button("Suivant"))
+        if (texts("Passer").isNotEmpty()) press(button("Passer"))
+        assertTrue("dans ${saidIn()} min", saidIn() in 19..20)
+        press(button("Suivant"))
+        if (texts("Passer").isNotEmpty()) press(button("Passer"))
+        assertTrue("dans ${saidIn()} min", saidIn() in 9..10)
+        // Quatre minutes de repos plus tard (l'horloge des essais avance seule, l'heure affichée non).
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(4))
+        waitFor("repos entamé, dans ${saidIn()} min") { saidIn() in 5..6 }
+    }
+
     /** Pendant une recette : l'étape d'après sur une ligne, puis toute la suite ; l'étape en cours ne bouge pas. */
     @Test fun nextStepsAreShownWithoutMovingTheRecipe() {
         start()
