@@ -629,7 +629,7 @@ class MainActivity : Activity() {
         hideKeyboard()
         stack.lastOrNull()?.onHide()
         stack += s
-        show(s)
+        show(s, Motion.From.RIGHT)
     }
 
     /** Remplace l'écran courant (pas de retour vers lui). */
@@ -637,7 +637,7 @@ class MainActivity : Activity() {
         hideKeyboard()
         stack.removeLastOrNull()?.onHide()
         stack += s
-        show(s)
+        show(s, Motion.From.NOWHERE)
     }
 
     fun back() {
@@ -647,18 +647,20 @@ class MainActivity : Activity() {
         hideKeyboard()
         top.onHide()
         stack.removeAt(stack.size - 1)
-        show(stack.last())
+        show(stack.last(), Motion.From.LEFT)
     }
 
     /** Retour à l'accueil (maison) ; un écran aux modifications non enregistrées demande d'abord confirmation. */
     fun home() {
         for (i in stack.size - 1 downTo 1) if (!stack[i].canLeave { home() }) return
         hideKeyboard()
+        val from = if (stack.size > 1) Motion.From.LEFT else null
         while (stack.size > 1) stack.removeAt(stack.size - 1).onHide()
-        show(stack.first())
+        show(stack.first(), from)
     }
 
-    private fun show(s: Screen) {
+    /** [from] : d'où l'écran arrive ; `null`, il est déjà là et ne bouge pas. */
+    private fun show(s: Screen, from: Motion.From?) {
         closeOrphanHotQuestion()
         lastKnobPressTime = 0L
         main.removeCallbacks(knobLongPressRunnable)
@@ -670,6 +672,7 @@ class MainActivity : Activity() {
         s.onShow()
         s.onKeyboard(false)
         s.onSnapshot(snapshot)
+        if (from != null) Motion.enter(v, from)
     }
 
     fun refreshTitle() {
@@ -942,6 +945,7 @@ class MainActivity : Activity() {
         spareMachineBar()
         overlay.alpha = 0f
         overlay.animate().alpha(1f).setDuration(120).start()
+        Motion.open(card)
     }
 
     fun closeOverlay() {

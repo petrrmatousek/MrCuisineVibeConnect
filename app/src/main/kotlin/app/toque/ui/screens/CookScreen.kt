@@ -36,6 +36,7 @@ import app.toque.ui.HoldButton
 import app.toque.ui.Icon
 import app.toque.ui.IngredientsCard
 import app.toque.ui.MainActivity
+import app.toque.ui.Motion
 import app.toque.ui.NextSteps
 import app.toque.ui.ProgressLine
 import app.toque.ui.Screen
@@ -367,6 +368,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         moves++
         hotAsked.clear()
         if (recipe.aiAssisted) hotBlendOk = false
+        val from = if (i > index) Motion.From.RIGHT else Motion.From.LEFT
         index = i
         weighArmed = false
         lidTarePending = false
@@ -375,6 +377,9 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         a.app.liveRecipe = cooked() to index
         autoTare()
         render()
+        // Le texte et le contenu du panneau arrivent ; le cadre, la pesée et les boutons du bas restent en place.
+        Motion.enter(text, from)
+        for (k in 0 until panel.childCount) Motion.slide(panel.getChildAt(k), from)
         speakStep()
     }
 
