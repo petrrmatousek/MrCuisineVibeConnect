@@ -16,7 +16,7 @@ object NextSteps {
     fun line(r: Recipe, i: Int, machine: (Int) -> StepMachine?): String {
         val s = r.steps.getOrNull(i) ?: return ""
         val w = s.weigh
-        return if (w != null && w.label.isNotBlank()) "${w.grams} g · ${w.label}"
+        return if (w != null && s.weighName.isNotEmpty()) "${w.grams} g · ${s.weighName}"
         else s.text.trim().replace(Regex("\\s+"), " ").ifEmpty { machine(i)?.summary.orEmpty() }
     }
 
@@ -48,8 +48,9 @@ object NextSteps {
         row.setPadding(0, Ui.u(10), 0, Ui.u(10))
         row.addView(Ui.text(a, "${i + 1}", 20f, Ui.TEXT3, Ui.MEDIUM), LinearLayout.LayoutParams(Ui.u(44), Ui.WRAP))
         val col = Ui.vertical(a)
-        s.weigh?.let { w ->
-            col.addView(Ui.text(a, "${w.grams} g" + if (w.label.isBlank()) "" else " · ${w.label}", 19f, if (w.originalGrams > 0) Ui.ACCENT else Ui.COOL, Ui.MEDIUM))
+        // Le poids seul n'apprend rien quand le texte le donne déjà (sauf adapté : il est en couleur).
+        s.weigh?.takeIf { it.originalGrams > 0 || s.weighName.isNotEmpty() || !Regex("(?<!\\d)${it.grams}(?!\\d)").containsMatchIn(s.text) }?.let { w ->
+            col.addView(Ui.text(a, "${w.grams} g" + if (s.weighName.isEmpty()) "" else " · ${s.weighName}", 19f, if (w.originalGrams > 0) Ui.ACCENT else Ui.COOL, Ui.MEDIUM))
         }
         if (s.text.isNotBlank()) col.addView(Ui.text(a, s.text.trim(), 18f, Ui.TEXT).apply { setLineSpacing(0f, 1.1f) })
         if (m != null) col.addView(Ui.text(a, m.summary, 16f, Ui.TEXT2), Ui.lp(t = 2))

@@ -505,7 +505,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         weighBox.visibility = if (w != null) View.VISIBLE else View.GONE
         if (w != null) {
             weighLabel.text = (if (w.originalGrams > 0) tr("Pesez %d g (recette : %d g)", w.grams, w.originalGrams) else tr("Pesez %d g", w.grams)) +
-                if (w.label.isNotBlank()) " · ${w.label}" else ""
+                if (step.weighName.isNotEmpty()) " · ${step.weighName}" else ""
         }
         ingredientsBtn.visibility = if (step.machine != null && IngredientsCard.has(recipe)) View.VISIBLE else View.INVISIBLE
         upcoming.visibility = if (index < n - 1) View.VISIBLE else View.GONE

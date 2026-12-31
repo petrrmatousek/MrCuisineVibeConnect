@@ -397,7 +397,8 @@ class CompanionHub(
         return when (s.waitingFor) {
             WaitingFor.WEIGH -> {
                 val w = step?.weigh
-                if (w != null) tr("Pesée : ajoutez %d g (%s)", w.grams, w.label) else tr("Étape %d : pesée", n)
+                if (w != null && step.weighName.isEmpty()) tr("Pesez %d g", w.grams)
+                else if (w != null) tr("Pesée : ajoutez %d g (%s)", w.grams, step.weighName) else tr("Étape %d : pesée", n)
             }
             WaitingFor.HAND -> tr("Étape %d à faire à la main", n)
             WaitingFor.LAUNCH -> tr("Étape %d prête à lancer sur le robot", n)

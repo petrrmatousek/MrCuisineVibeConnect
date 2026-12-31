@@ -131,7 +131,8 @@ object StepIngredients {
 
     /**
      * Indices (dans [ingredients]) des ingrédients nommés par [text], dans l'ordre de la liste.
-     * Un ingrédient écrit deux fois dans la liste (deux groupes) apparaît deux fois : chaque ligne a sa quantité.
+     * Un ingrédient écrit deux fois dans la liste (deux groupes) : la ligne dont l'étape donne la quantité ; si elle
+     * n'en donne aucune, chaque ligne différente (deux lignes identiques n'en font qu'une).
      */
     fun mentioned(ingredients: List<Ingredient>, text: String): List<Int> {
         val words = norm(text).split(' ').filter { it.length >= 3 }
@@ -170,6 +171,37 @@ object StepIngredients {
                 if (!covered || times > 1) picked += k
             }
         }
-        return picked.sorted()
+        return onePerIngredient(ingredients, picked.sorted(), text, pl)
+    }
+
+    /** Un nombre comme on l'écrit dans une recette : « 2 », « 1,5 », « 1/2 », « ½ », « 1 ½ ». */
+    private val NUMBER = Regex("\\d+(?:[.,/]\\d+)?(?:\\s*[½¼¾⅓⅔])?|[½¼¾⅓⅔]")
+    /** Mesures qui ne disent pas de quel ingrédient il s'agit (tchèque : les autres sont dans [CONTAINERS]). */
+    private val MEASURE = Regex("g|kg|ml|cl|dl|l|(?:lzic|spetk|spetek)\\p{L}*")
+
+    /** « olivový olej » pour la pâte et pour la garniture : une seule ligne si l'étape dit laquelle (« 2 lžíce oleje »). */
+    private fun onePerIngredient(ingredients: List<Ingredient>, picked: List<Int>, text: String, pl: Boolean): List<Int> {
+        if (picked.size < 2) return picked
+        fun what(k: Int) = keywords(ingredients[k].name).filterTo(HashSet()) { !container(it, pl) && !MEASURE.matches(it) }
+        fun line(k: Int) = ingredients[k].run { "$qty $unit $name" }.trim().replace(Regex("\\s+"), " ")
+        fun number(s: String) = s.replace(Regex("\\s+"), "").replace(',', '.')
+        // Chaque nombre du texte, avec les mots qui le suivent jusqu'au nombre d'après.
+        val found = NUMBER.findAll(text).toList()
+        val cited = found.mapIndexed { n, m ->
+            val after = text.substring(m.range.last + 1, found.getOrNull(n + 1)?.range?.first ?: text.length)
+            val forms = HashSet<String>()
+            norm(after).split(' ').take(8).forEach { addForms(it, forms, pl) }
+            number(m.value) to forms
+        }
+        val out = ArrayList<Int>()
+        for (same in picked.groupBy { what(it) }.values) {
+            val lines = same.distinctBy { line(it).lowercase() }
+            val exact = if (lines.size < 2) lines else lines.filter { k ->
+                val q = NUMBER.matchAt(line(k), 0)?.value?.let { number(it) }
+                q != null && cited.any { (n, forms) -> n == q && what(k).all { inSet(it, forms, pl) } }
+            }
+            out += exact.ifEmpty { lines }
+        }
+        return out.sorted()
     }
 }

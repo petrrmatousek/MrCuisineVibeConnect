@@ -1,7 +1,9 @@
 package app.toque.core
 
 import app.toque.core.recipes.Ingredient
+import app.toque.core.recipes.Step
 import app.toque.core.recipes.StepIngredients
+import app.toque.core.recipes.Weigh
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -88,5 +90,29 @@ class StepIngredientsTest {
         assertEquals(listOf("mąka"), names(listOf(Ingredient("50", "g", "mąka"), Ingredient("1", "", "mak")), "Wsyp mąkę."))
         // Les mots français proches ne se confondent pas (pas de mode polonais sans lettre polonaise).
         assertEquals(emptyList<String>(), names(listOf(Ingredient("1", "", "poivron")), "Ajouter le poivre."))
+    }
+
+    /** Pizza Margherita (Lidl, tchèque) : l'huile et le sel sont dans la pâte et ailleurs, la quantité est dans le nom. */
+    @Test fun theSameIngredientInTwoGroupsIsShownOnce() {
+        val pizza = listOf(
+            "½ lžičky cukru krupice", "10 g čerstvého droždí", "250 g hladké mouky", "2 lžíce olivového oleje", "½ lžičky soli",
+            "6 lžic pasírovaných rajčat", "¼ lžičky soli", "1 špetka cukru krupice",
+            "100 g mozzarelly (45 % tuku)", "2 lžíce olivového oleje", "hladká mouka na pomoučení válu",
+        ).map { Ingredient("", "", it) }
+        assertEquals(listOf("2 lžíce olivového oleje", "½ lžičky soli"), names(pizza, "Přidejte 2 lžíce olivového oleje a ½ lžičky soli."))
+        assertEquals(listOf("½ lžičky cukru krupice"), names(pizza, "Přisypte ½ lžičky cukru krupice."))
+        val fr = listOf(Ingredient("2", "c. à s.", "huile d'olive"), Ingredient("200", "g", "farine"), Ingredient("1", "c. à s.", "huile d'olive"))
+        assertEquals(listOf(2), StepIngredients.mentioned(fr, "Ajouter 1 c. à s. d'huile d'olive."))
+        // L'étape ne dit pas laquelle : les deux quantités restent.
+        assertEquals(listOf(0, 2), StepIngredients.mentioned(fr, "Ajouter l'huile d'olive."))
+    }
+
+    @Test fun aWeighLabelThatRepeatsTheStepIsNotWrittenAgain() {
+        val text = "Do mixovací nádoby nalijte 150 g vlažné vody."
+        assertEquals("", Step(text, weigh = Weigh(text.take(40), 150)).weighName)
+        assertEquals("", Step(text.replace("150", "300"), weigh = Weigh(text.take(40), 300)).weighName)
+        assertEquals("", Step(text, weigh = Weigh("", 150)).weighName)
+        assertEquals("farine", Step("Ajouter 200 g de farine.", weigh = Weigh("farine", 200)).weighName)
+        assertEquals("", Step("Ajouter").weighName)
     }
 }

@@ -186,7 +186,18 @@ data class Step(
      * vérifier ». Un réglage importé, lui, se vérifie avec la première étape de sa série, qui le liste.
      */
     val reviewAlone: Boolean = false,
-)
+) {
+    /**
+     * Ce qu'on pèse, à écrire à côté du poids ; vide si l'étiquette n'est que le début du texte de l'étape (recettes
+     * Lidl) : la phrase est déjà à l'écran. Les nombres ne comptent pas (portions, quantités adaptées).
+     */
+    val weighName: String
+        get() {
+            val label = weigh?.label?.trim().orEmpty()
+            fun plain(s: String) = s.lowercase().replace(Regex("[\\d.,/½¼¾⅓⅔\\s]+"), " ").trim()
+            return if (plain(text).startsWith(plain(label))) "" else label
+        }
+}
 
 data class Recipe(
     val id: String,
