@@ -498,6 +498,39 @@ class CompanionScreensTest {
         }
     }
 
+    /** Vrai robot, base prête : rien dans le bandeau ; la pastille revient, avec son texte, au moindre souci et en démo. */
+    @Test fun theLinkBadgeOnlySpeaksWhenSomethingIsWrong() {
+        start()
+        val app = androidx_free_app()
+        val before = app.prefs.mode
+        val bar = TopBar(activity)
+        bar.setTitle("Recettes", canGoBack = true)
+        fun badge(text: String) = findText(bar, text)?.let { (it.parent as View).visibility == View.VISIBLE && it.visibility == View.VISIBLE } ?: false
+        val ready = Snapshot(link = LinkState.READY, hasSample = true)
+        try {
+            app.prefs.mode = Prefs.Mode.HARDWARE
+            bar.update(ready.copy(link = LinkState.ARMING))
+            assertTrue(badge("Connexion…"))
+            bar.update(ready)
+            assertFalse(badge("Base prête"))
+            shotOf(bar, "11b-bandeau-tout-va-bien", 1024, TopBar.HEIGHT)
+            // Même clavier ouvert, une alerte se montre ; sans alerte, le clavier refermé ne ramène rien.
+            bar.setKeyboardVisible(true)
+            bar.update(ready.copy(faultCode = "E1"))
+            assertTrue(badge("Alerte"))
+            bar.update(ready)
+            bar.setKeyboardVisible(false)
+            assertFalse(badge("Base prête"))
+            bar.update(ready.copy(link = LinkState.LOST))
+            assertTrue(badge("Liaison perdue"))
+            app.prefs.mode = Prefs.Mode.DEMO
+            bar.update(ready)
+            assertTrue(badge("Démo · Base prête"))
+        } finally {
+            app.prefs.mode = before
+        }
+    }
+
     /** Bandeau du haut : triangle rouge clignotant sur la température quand le bol est chaud ; réglage des couleurs de la molette. */
     @Test fun hotBowlHeaderAndKnobColours() {
         start()

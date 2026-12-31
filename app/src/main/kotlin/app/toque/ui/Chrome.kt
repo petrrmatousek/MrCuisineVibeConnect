@@ -92,7 +92,7 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
     private val lid = barChip(tr("Couvercle ouvert"), Icon.Kind.LID, Ui.WARN, Ui.WARN_DIM)
     private val bowl = barChip(tr("Bol retiré"), Icon.Kind.POT, Ui.WARN, Ui.WARN_DIM)
     private val link = barChip("", Icon.Kind.LINK, Ui.TEXT2)
-    /** La pastille de liaison n'a que son icône (vrai robot, base prête, aucune alerte). */
+    /** Rien à signaler (vrai robot, base prête, aucune alerte) : la pastille de liaison disparaît. */
     private var linkQuiet = false
     private val clock = barChip("", Icon.Kind.CLOCK, Ui.TEXT)
     private val hideKeyboard = barChip(tr("Masquer le clavier"), Icon.Kind.KEYBOARD_HIDE, Ui.ACCENT_INK, Ui.ACCENT_DIM).apply {
@@ -273,7 +273,7 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
     private fun refreshKeyboardBar() {
         hideKeyboard.visibility = if (keyboardOpen) View.VISIBLE else View.GONE
         clock.visibility = if (keyboardOpen || clockOnScreen) View.GONE else View.VISIBLE
-        link.visibility = if (!keyboardOpen || linkAlert) View.VISIBLE else View.GONE
+        link.visibility = if (!linkQuiet && (!keyboardOpen || linkAlert)) View.VISIBLE else View.GONE
         if (!keyboardOpen) return
         // Plusieurs alertes ouvertes en même temps : la pastille garde sa seule icône pour ne jamais pousser Accueil hors de 1024 px.
         val alerts = (if (lid.visibility == View.VISIBLE) 1 else 0) +
@@ -308,9 +308,12 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         } else if (temp.visibility != View.GONE) temp.visibility = View.GONE
         showHot(s.hot)
         linkAlert = s.hasFault || s.link == LinkState.LOST
-        refreshKeyboardBar()
         val mode = a.prefs.mode
         val simulated = mode != Prefs.Mode.HARDWARE
+        // Sur le vrai robot, quand tout va bien, il n'y a rien à dire ; la pastille revient au moindre souci
+        // (connexion, liaison perdue, alerte) et reste en démo et en jumeau.
+        linkQuiet = !s.hasFault && s.link == LinkState.READY && !simulated
+        refreshKeyboardBar()
         val (label, color) = when {
             s.hasFault -> tr("Alerte") to Ui.DANGER
             s.link == LinkState.READY -> {
@@ -329,15 +332,6 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         Ui.setText(ltv, label)
         if (ltv.currentTextColor != color) ltv.setTextColor(color)
         (link.getChildAt(0) as Icon).color = color
-        // #131 : sur le vrai robot, quand tout va bien, l'icône verte suffit et laisse la place aux titres ; le
-        // texte revient au moindre souci (connexion, liaison perdue, alerte) et reste en démo et en jumeau.
-        val quiet = !s.hasFault && s.link == LinkState.READY && !simulated
-        if (quiet != linkQuiet) {
-            linkQuiet = quiet
-            ltv.visibility = if (quiet) View.GONE else View.VISIBLE
-            (link.getChildAt(0).layoutParams as LayoutParams).rightMargin = Ui.u(if (quiet) 0 else 6)
-            link.setPadding(Ui.u(if (quiet) 14 else 16), 0, Ui.u(if (quiet) 14 else 18), 0)
-        }
         if (link.contentDescription != label) link.contentDescription = label
     }
 
