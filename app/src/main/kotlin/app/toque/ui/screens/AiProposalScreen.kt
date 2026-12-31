@@ -34,6 +34,8 @@ internal class AiProposalScreen(a: MainActivity, private val draft: Recipe, priv
         val steps = Ui.card(c)
         steps.addView(Ui.text(c, tr("Étapes"), 23f, Ui.TEXT, Ui.MEDIUM))
         draft.steps.forEachIndexed { index, step ->
+            if (step.group.isNotBlank() && step.group != draft.steps.getOrNull(index - 1)?.group)
+                steps.addView(Ui.text(c, step.group, 17f, Ui.ACCENT_INK, Ui.MEDIUM), Ui.lp(t = 18))
             steps.addView(Ui.text(c, "${index + 1}. ${step.text}", 20f, Ui.TEXT), Ui.lp(t = 12))
             step.machine?.let { steps.addView(Ui.text(c, it.summary, 19f, Ui.ACCENT_INK, Ui.MEDIUM), Ui.lp(t = 5)) }
             step.weigh?.let { steps.addView(Ui.text(c, "${it.grams} g · ${it.label}", 19f, Ui.COOL), Ui.lp(t = 5)) }

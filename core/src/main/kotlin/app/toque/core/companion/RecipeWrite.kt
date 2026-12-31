@@ -574,15 +574,15 @@ object RecipeEdits {
                     // Pas touché (ou renvoyé tel quel) : le réglage enregistré et sa vérification, sans les rejuger.
                     edit == null || edit.machine == src.machine -> {
                         if (from != i && src.machine != null) moved += i
-                        Step(if (keepText) src.text else text, src.machine, weigh, src.needsReview, src.reviewAlone)
+                        Step(if (keepText) src.text else text, src.machine, weigh, src.needsReview, src.reviewAlone, src.group)
                     }
-                    edit.machine == null -> Step(if (keepText) src.text else text, null, weigh, false)
+                    edit.machine == null -> Step(if (keepText) src.text else text, null, weigh, false, group = src.group)
                     else -> {
                         typed += i
                         // Une étape dont le texte n'est que le résumé de son réglage (les réglages enchaînés d'une
                         // recette Lidl) suit le nouveau réglage : elle ne dit pas « 5 min » au-dessus de « 6 min ».
                         val label = if (keepText && src.machine != null && src.text == summaryOf(src.machine)) summaryOf(edit.machine) else null
-                        Step(label ?: if (keepText) src.text else text, edit.machine, weigh, needsReview = true, reviewAlone = true)
+                        Step(label ?: if (keepText) src.text else text, edit.machine, weigh, needsReview = true, reviewAlone = true, group = src.group)
                     }
                 }
             } else {

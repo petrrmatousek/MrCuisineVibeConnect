@@ -20,7 +20,7 @@ class RecipeTranslation(private val recipe: Recipe) {
             add(g.title)
             g.items.forEach { add(it.name); add(it.unit); add(it.note); if (it.qty.any { c -> c.isLetter() }) add(it.qty) }
         }
-        recipe.steps.forEach { s -> add(s.text); s.weigh?.let { add(it.label) } }
+        recipe.steps.forEach { s -> add(s.group); add(s.text); s.weigh?.let { add(it.label) } }
     }.map { it.trim() }.filter { t -> t.any { it.isLetter() } }.distinct()
 
     val length: Int get() = texts.sumOf { it.length }
@@ -55,7 +55,7 @@ class RecipeTranslation(private val recipe: Recipe) {
         return r.copy(title = short(r.title).take(120), servingUnit = short(r.servingUnit), language = language,
             ingredients = r.ingredients.map { g -> g.copy(title = short(g.title), items = g.items.map {
                 it.copy(qty = short(it.qty), unit = short(it.unit), name = short(it.name), note = short(it.note)) }) },
-            steps = r.steps.map { s -> s.copy(text = step(s.text), weigh = s.weigh?.let { it.copy(label = short(it.label)) }) })
+            steps = r.steps.map { s -> s.copy(text = step(s.text), group = short(s.group), weigh = s.weigh?.let { it.copy(label = short(it.label)) }) })
     }
 
     companion object {

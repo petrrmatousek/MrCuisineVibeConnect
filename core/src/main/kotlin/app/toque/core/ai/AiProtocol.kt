@@ -257,7 +257,7 @@ object AiProtocol {
     val recipeSchema = objSchema(
         "title" to string, "servings" to integer, "totalMinutes" to integer, "difficulty" to integer,
         "language" to string, "ingredients" to array(objSchema("name" to string, "qty" to string, "unit" to string)),
-        "steps" to array(objSchema("text" to string, "machine" to nullable(machineSchema), "weigh" to nullable(weighSchema))),
+        "steps" to array(objSchema("text" to string, "machine" to nullable(machineSchema), "weigh" to nullable(weighSchema), "group" to string)),
     )
 
     /** Liste de courses à ranger : un rayon par numéro de ligne, et les numéros des lignes à réunir. Aucun texte libre. */
@@ -722,6 +722,9 @@ object AiProtocol {
         Weigh is null on all other steps: pieces, spoons and pinches, amounts under $WEIGH_FROM_G g, anything already weighed
         or put back into the bowl, and whatever goes into another container (pan, plate, separate bowl).
         One ingredient per weigh step. Never combine weigh and machine.
+        Group: when the dish has several distinct parts (dough, sauce, filling, finishing), give every step the short
+        title of its part, one to three words in the recipe's language, identical for all steps of that part, which
+        follow one another. A dish made in one go has no parts: group is then an empty string on every step.
         Provide 1–20 servings, 1–600 totalMinutes, difficulty 1–3, language as ISO code.
         With an original recipe, apply the request and keep the rest of its content; its machine steps must still
         follow the settings rules above. Respect the user's changes and constraints.
@@ -742,7 +745,7 @@ object AiProtocol {
         }
         val recipeSteps = steps.map { value ->
             val s = value.obj()
-            require(s.keys == setOf("text", "machine", "weigh"))
+            require(s.keys - "group" == setOf("text", "machine", "weigh"))
             val mc = s["machine"]?.let {
                 val v = it.obj()
                 require(v.keys == setOf("seconds", "speed", "tempC", "reverse", "accessory"))
@@ -761,7 +764,8 @@ object AiProtocol {
                 Weigh(text(v, "label", 160), number(v, "grams", 1..RecipeAdjustments.MAX_GRAMS))
             }
             require(mc == null || weigh == null)
-            Step(text(s, "text", 1800), mc, weigh, needsReview = mc != null, reviewAlone = mc != null)
+            Step(text(s, "text", 1800), mc, weigh, needsReview = mc != null, reviewAlone = mc != null,
+                group = if ("group" in s) text(s, "group", 60, empty = true) else "")
         }
         val lang = text(m, "language", 16)
         require(Regex("[a-z]{2,3}(-[A-Za-z0-9]{2,8})?").matches(lang))
@@ -833,6 +837,6 @@ object AiRecipes {
         "difficulty" to r.difficulty, "language" to r.language,
         "ingredients" to r.allIngredients.map { mapOf("name" to it.name, "qty" to it.qty, "unit" to it.unit, "note" to it.note) },
         "steps" to r.steps.map { s -> mapOf("text" to s.text, "machine" to s.machine?.let { RecipeCodec.machineMap(it) },
-            "weigh" to s.weigh?.let { mapOf("label" to it.label, "grams" to it.grams) }) },
+            "weigh" to s.weigh?.let { mapOf("label" to it.label, "grams" to it.grams) }, "group" to s.group) },
     )
 }

@@ -379,7 +379,6 @@
   "Poids": "Hmotnost",
   "Pont série arrêté (code %d) %s": "Sériový most zastaven (kód %d) %s",
   "Pour %d %s": "Množství: %d %s",
-  "Pris en compte à la prochaine synchronisation": "Projeví se při příští synchronizaci",
   "Programme": "Program",
   "Programme illisible": "Nečitelný program",
   "Programme terminé": "Program dokončen",
@@ -1528,5 +1527,11 @@
   "Thème de nuit": "Motiv v noci",
   "Aujourd'hui, lever du soleil à %s et coucher à %s, d'après le fuseau horaire du robot.": "Dnes slunce vychází v %s a zapadá v %s, podle časového pásma robota.",
   "Fuseau horaire sans position connue : jour de %d h à %d h.": "Pro toto časové pásmo není známá poloha: den je od %d do %d hodin.",
-  "Le thème change sur l'accueil, jamais pendant un programme.": "Motiv se mění na úvodní obrazovce, nikdy během programu."
+  "Le thème change sur l'accueil, jamais pendant un programme.": "Motiv se mění na úvodní obrazovce, nikdy během programu.",
+  "Modifications du catalogue en attente de synchronisation": "Změny katalogu čekají na synchronizaci",
+  "Synchroniser maintenant": "Synchronizovat teď",
+  "À essayer": "K vyzkoušení",
+  "Ajoutée aux recettes à essayer": "Přidáno k receptům k vyzkoušení",
+  "Retirée des recettes à essayer": "Odebráno z receptů k vyzkoušení",
+  "Aucune recette à essayer pour l'instant.\nTouchez le signet d'une recette pour la garder ici.": "Zatím tu nic není.\nKlepnutím na záložku u receptu si ho sem uložíte."
 }

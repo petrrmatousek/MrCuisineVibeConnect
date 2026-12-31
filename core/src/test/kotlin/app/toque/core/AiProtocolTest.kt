@@ -561,4 +561,17 @@ class AiProtocolTest {
         assertFalse(AiRecipes.replaceable(lidl))
         assertTrue(runCatching { AiRecipes.replacing(lidl, draft) }.isFailure)
     }
+
+    /** Titres de parties (« Pâte », « Sauce ») : lus, gardés à l'enregistrement et traduits avec le reste. */
+    @Test fun aiStepsKeepTheirSectionTitle() {
+        assertEquals("", AiProtocol.parseRecipe(good).steps[0].group)
+        val grouped = good.replace("\"weigh\":null},", "\"weigh\":null,\"group\":\"Pâte\"},").replace("\"weigh\":null}]", "\"weigh\":null,\"group\":\"\"}]")
+        val r = AiProtocol.parseRecipe(grouped)
+        assertEquals(listOf("Pâte", ""), r.steps.map { it.group })
+        assertEquals("Pâte", RecipeCodec.decode(RecipeCodec.encode(r))!!.steps[0].group)
+        val t = RecipeTranslation(r)
+        val raw = Json.write(mapOf("items" to t.texts.mapIndexed { i, x -> mapOf("id" to i + 1, "text" to if (x == "Pâte") "Těsto" else x) }))
+        assertEquals("Těsto", t.apply(raw, "cs").steps[0].group)
+        assertThrows(IllegalArgumentException::class.java) { AiProtocol.parseRecipe(grouped.replace("Pâte", "x".repeat(61))) }
+    }
 }
