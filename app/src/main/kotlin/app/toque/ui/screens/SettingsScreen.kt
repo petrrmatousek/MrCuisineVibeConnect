@@ -275,6 +275,16 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         return true
     }
 
+    /** Quand le thème change aujourd'hui, et d'après quoi. */
+    private fun sunHint(): String {
+        val zone = java.util.TimeZone.getDefault()
+        val day = app.toque.core.time.SunClock.day(System.currentTimeMillis(), zone)
+        val clock = java.text.SimpleDateFormat("H:mm", app.toque.core.i18n.I18n.locale).apply { timeZone = zone }
+        val from = if (day == null) tr("Fuseau horaire sans position connue : jour de %d h à %d h.", app.toque.core.time.SunClock.DAY_FROM, app.toque.core.time.SunClock.DAY_TO)
+            else tr("Aujourd'hui, lever du soleil à %s et coucher à %s, d'après le fuseau horaire du robot.", clock.format(java.util.Date(day.riseMs)), clock.format(java.util.Date(day.setMs)))
+        return from + " " + tr("Le thème change sur l'accueil, jamais pendant un programme.")
+    }
+
     // ------------------------------------------------------------------ les pages
 
     private fun screenPage(p: LinearLayout) {
@@ -284,10 +294,20 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
             Ui.lp(t = 4, b = 8))
         group(p, tr("Apparence"))
         // Persist stable IDs; labels are resolved in the current interface language.
-        val themes = Ui.themes.map { it.id to it.displayName }
-        p.addView(choice(tr("Thème"), dropdown(themes, a.prefs.themeId) { id ->
+        val bySun = a.prefs.themeBySun
+        if (!bySun) p.addView(choice(tr("Thème"), dropdown(Ui.themes.map { it.id to it.displayName }, a.prefs.themeId) { id ->
             a.applyTheme(id)
         }), Ui.lp(t = 8, b = 8))
+        p.addView(toggle(tr("Thème sombre après le coucher du soleil"), bySun) {
+            a.prefs.themeBySun = it
+            a.applySunThemes()
+        }, Ui.lp(t = 8, b = 8))
+        if (bySun) {
+            fun themes(light: Boolean) = Ui.themes.filter { it.light == light }.map { it.id to it.displayName }
+            p.addView(choice(tr("Thème de jour"), dropdown(themes(true), a.prefs.dayThemeId) { a.prefs.dayThemeId = it; a.applySunThemes() }), Ui.lp(b = 8))
+            p.addView(choice(tr("Thème de nuit"), dropdown(themes(false), a.prefs.nightThemeId) { a.prefs.nightThemeId = it; a.applySunThemes() }), Ui.lp(b = 8))
+            p.addView(hint(sunHint()), Ui.lp(b = 8))
+        }
         line(p)
         // Couleur d'accent : les dix d'origine sur une ligne ; toute autre couleur par la roue. Une couleur
         // prise sur la roue est montrée cochée, devant le bouton.
@@ -773,7 +793,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
             Ui.lp(t = 4, b = 8))
         line(p)
         p.addView(toggle(tr("Confirmer les réglages importés avant de lancer"), a.prefs.confirmImportedSteps) { a.prefs.confirmImportedSteps = it }, Ui.lp(t = 8))
-        p.addView(hint(tr("Affiche « J'ai vérifié ce réglage » avant chaque étape machine importée. Les contrôles de sécurité du robot restent toujours actifs.")),
+        p.addView(hint(tr("Affiche « J'ai vérifié ce réglage » avant chaque étape machine importée ou écrite par l'IA. Les contrôles de sécurité du robot restent toujours actifs.")),
             Ui.lp(t = 4, b = 8))
         // Vapeur : seulement sur un robot qui mesure la température du bol (le Smart garde son propre programme).
         if (a.prefs.robot.capabilities.measuresTemperature) {

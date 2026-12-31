@@ -817,7 +817,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
 
     private fun launch() {
         if (stopped) return
-        if (recipe.aiAssisted && (aiProblem != null || index !in reviewed)) return
+        if (recipe.aiAssisted && (aiProblem != null || unchecked())) return
         val first = index
         val m = machine(first) ?: return
         val series = series(first)
@@ -940,7 +940,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             startBtn.visibility = if (mine && s.state != JobState.FINISHED && s.state != JobState.ABORTED) View.GONE else View.VISIBLE
             if (s.busy && !mine) Ui.setButtonEnabled(startBtn, false)
             else if (reviewBtn == null && m.violations().isEmpty()) Ui.setButtonEnabled(startBtn,
-                !s.busy && aiProblem == null && (!recipe.aiAssisted || index in reviewed))
+                !s.busy && aiProblem == null && (!recipe.aiAssisted || !unchecked()))
         }
         if (!mine && ps != null) {
             if (index in done) {
@@ -1082,10 +1082,15 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     })
 
     /**
-     * Le réglage de [st] se vérifie avant son lancement. Pour un réglage importé, c'est au choix (Réglages › Cuisson) ;
-     * pour une recette de l'IA ou un réglage tapé sur un téléphone, toujours.
+     * Le réglage de [st] se vérifie avant son lancement. Pour un réglage importé ou une recette de l'IA (relue avant d'être
+     * enregistrée), c'est au choix (Réglages › Cuisson) ; pour un réglage tapé sur un téléphone, toujours. Sans cette
+     * vérification, une étape de l'IA se lance encore à la main, une par une, et mixer chaud se confirme toujours.
      */
-    private fun mustReview(st: Step): Boolean = recipe.aiAssisted || st.needsReview && (st.reviewAlone || a.prefs.confirmImportedSteps)
+    private fun mustReview(st: Step): Boolean =
+        if (recipe.aiAssisted) a.prefs.confirmImportedSteps else st.needsReview && (st.reviewAlone || a.prefs.confirmImportedSteps)
+
+    /** L'étape affichée attend encore « J'ai vérifié ce réglage ». */
+    private fun unchecked(): Boolean = index !in reviewed && recipe.steps.getOrNull(index)?.let { mustReview(it) } != false
 
     /** Réglage en clair, indépendant de la langue (la clé des réglages adoptés). */
     private fun code(m: StepMachine): String =

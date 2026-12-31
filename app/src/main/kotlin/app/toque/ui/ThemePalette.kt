@@ -188,4 +188,13 @@ internal object ThemePalettes {
     )
     val all: List<ThemePalette> = listOf(original, light, flatDark, christmas, softClassic, redLight, redDark, cleanDark, cleanLight)
     fun resolve(id: String): ThemePalette = all.firstOrNull { it.id == id } ?: original
+
+    /** Le pendant clair d'un thème sombre, et l'inverse : proposé quand les thèmes suivent le soleil. */
+    fun partner(theme: ThemePalette): ThemePalette = when (theme) {
+        redLight -> redDark
+        redDark -> redLight
+        cleanLight -> cleanDark
+        cleanDark -> cleanLight
+        else -> if (theme.light) original else light
+    }
 }

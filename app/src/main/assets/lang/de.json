@@ -1360,7 +1360,7 @@
   "Prévenir avant de passer une étape non terminée": "Vor dem Überspringen unvollständiger Schritte warnen",
   "Demande confirmation sur « Suivant » si l'étape machine n'a pas encore tourné ou si l'ingrédient n'a pas encore été pesé.": "Fragt vor Weiter nach, wenn der Schritt noch nicht gelaufen oder gewogen wurde.",
   "Confirmer les réglages importés avant de lancer": "Importierte Einstellungen vor dem Start bestätigen",
-  "Affiche « J'ai vérifié ce réglage » avant chaque étape machine importée. Les contrôles de sécurité du robot restent toujours actifs.": "Zeigt vor importierten Schritten eine Bestätigung. Sicherheitsprüfungen bleiben immer aktiv.",
+  "Affiche « J'ai vérifié ce réglage » avant chaque étape machine importée ou écrite par l'IA. Les contrôles de sécurité du robot restent toujours actifs.": "Zeigt vor importierten und von der KI geschriebenen Schritten eine Bestätigung. Sicherheitsprüfungen bleiben immer aktiv.",
   "Planning": "Wochenplan",
   "Semaine": "Woche",
   "Courses": "Einkauf",
@@ -1522,5 +1522,11 @@
   "« %s » reste privée : vous seul la voyez sur le site.": "„%s“ bleibt privat: Auf der Website sehen nur Sie es.",
   "Sur ce robot seulement · toucher pour la garder aussi sur votre compte": "Nur auf diesem Gerät · tippen, um es auch in Ihrem Konto zu behalten",
   "Limite de demandes atteinte chez %s. Réessayez dans une minute, ou demain.": "Anfragelimit bei %s erreicht. Versuchen Sie es in einer Minute oder morgen erneut.",
-  "Clé gratuite à créer sur %s. Le nombre de demandes gratuites est limité ; n'écrivez rien de personnel dans vos demandes.": "Einen kostenlosen Schlüssel erstellen Sie auf %s. Die Zahl der kostenlosen Anfragen ist begrenzt; schreiben Sie nichts Persönliches in Ihre Anfragen."
+  "Clé gratuite à créer sur %s. Le nombre de demandes gratuites est limité ; n'écrivez rien de personnel dans vos demandes.": "Einen kostenlosen Schlüssel erstellen Sie auf %s. Die Zahl der kostenlosen Anfragen ist begrenzt; schreiben Sie nichts Persönliches in Ihre Anfragen.",
+  "Thème sombre après le coucher du soleil": "Dunkles Design nach Sonnenuntergang",
+  "Thème de jour": "Design am Tag",
+  "Thème de nuit": "Design in der Nacht",
+  "Aujourd'hui, lever du soleil à %s et coucher à %s, d'après le fuseau horaire du robot.": "Heute geht die Sonne um %s auf und um %s unter, laut Zeitzone des Roboters.",
+  "Fuseau horaire sans position connue : jour de %d h à %d h.": "Für diese Zeitzone ist kein Ort bekannt: Tag ist von %d bis %d Uhr.",
+  "Le thème change sur l'accueil, jamais pendant un programme.": "Das Design wechselt auf dem Startbildschirm, nie während eines Programms."
 }

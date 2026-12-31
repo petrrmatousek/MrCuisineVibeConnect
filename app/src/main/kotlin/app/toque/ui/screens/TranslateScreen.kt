@@ -25,8 +25,7 @@ internal class TranslateScreen(a: MainActivity, private val recipe: Recipe) : Ai
         card.addView(Ui.text(c, tr("Langue de la traduction : %s", language), 20f, Ui.TEXT), Ui.lp(t = 12))
         card.addView(Ui.text(c, tr("Les textes de la recette sont envoyés à %s. Les réglages du robot, les pesées et les quantités ne changent pas. Vous relisez la traduction avant de l'enregistrer dans Mes recettes.",
             AiSettings(c).textProvider.label), 18f, Ui.TEXT2).apply { setLineSpacing(0f, 1.15f) }, Ui.lp(t = 8))
-        status = Ui.text(c, "", 18f, Ui.TEXT2)
-        card.addView(status, Ui.lp(t = 16))
+        card.addView(waitLine, Ui.lp(t = 16))
         val row = Ui.horizontal(c)
         submit = Ui.button(c, tr("Traduire"), Ui.Style.PRIMARY, Icon.Kind.GLOBE) { send() }
         row.addView(submit, Ui.lp(Ui.WRAP, Ui.WRAP, r = 12))

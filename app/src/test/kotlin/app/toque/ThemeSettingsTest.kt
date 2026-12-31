@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
+import app.toque.core.time.SunClock
 import app.toque.machine.MachineService
 import app.toque.ui.MainActivity
 import app.toque.ui.Ui
@@ -93,6 +94,65 @@ class ThemeSettingsTest {
         assertEquals(Ui.themes.map { it.displayName }, texts(popup.contentView).map { it.text.toString() })
         click(popup.contentView, Ui.themes.single { it.id == id }.displayName)
         assertFalse(popup.isShowing)
+    }
+
+    /** Clair le jour, sombre la nuit : deux thèmes choisis, chacun garde sa couleur, et rien ne bouge hors de l'accueil. */
+    @Test fun themesFollowTheSun() {
+        val zone = java.util.TimeZone.getDefault()
+        val now = System.currentTimeMillis()
+        val places = listOf("Europe/Prague", "Pacific/Tahiti", "Pacific/Noumea", "America/Montreal", "Indian/Reunion").map { java.util.TimeZone.getTimeZone(it) }
+        val night = places.first { SunClock.dark(now, it) }
+        val day = places.first { !SunClock.dark(now, it) }
+        try {
+            java.util.TimeZone.setDefault(night)
+            start()
+            choose("clean-light")
+            assertTrue(texts(settings.view).none { it.text.toString() == tr("Thème de jour") })
+            // Allumé en pleine nuit : le pendant sombre du thème en place, tout de suite.
+            click(settings.view, tr("Thème sombre après le coucher du soleil"))
+            assertTrue(app.prefs.themeBySun)
+            assertEquals("clean-dark", Ui.theme.id)
+            assertEquals(listOf("clean-light", "clean-dark"), listOf(app.prefs.dayThemeId, app.prefs.nightThemeId))
+            assertTrue(texts(settings.view).any { it.text.toString() == tr("Thème de jour") })
+            assertTrue(texts(settings.view).any { it.text.startsWith("Aujourd'hui, lever du soleil") })
+            val bitmap = Bitmap.createBitmap(1024, 600, Bitmap.Config.ARGB_8888)
+            activity.window.decorView.draw(Canvas(bitmap))
+            File("build/screenshots").mkdirs()
+            File("build/screenshots/theme-soleil.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            bitmap.recycle()
+            app.prefs.accentColor = Ui.ACCENTS[2]
+
+            // Le soleil se lève : pas dans les réglages, seulement une fois revenu à l'accueil.
+            java.util.TimeZone.setDefault(day)
+            activity.followSun(woke = true)
+            idle()
+            assertEquals("clean-dark", app.prefs.themeId)
+            activity.home()
+            layout()
+            val before = activity
+            // Un doigt vient de toucher l'écran : au prochain passage.
+            activity.followSun()
+            assertEquals("clean-dark", app.prefs.themeId)
+            activity.followSun(woke = true)
+            layout()
+            assertNotSame(before, activity)
+            assertEquals("clean-light", Ui.theme.id)
+            assertEquals(Ui.theme.accent, Ui.ACCENT)
+            assertTrue(activity.current is HomeScreen)
+            // La nuit suivante, le thème sombre retrouve sa couleur.
+            java.util.TimeZone.setDefault(night)
+            activity.followSun(woke = true)
+            layout()
+            assertEquals("clean-dark", Ui.theme.id)
+            assertEquals(Ui.ACCENTS[2], app.prefs.accentColor)
+            // Un téléphone demande le thème clair : le robot ne le reprend pas la minute d'après.
+            app.prefs.lightTheme = true
+            assertFalse(app.prefs.themeBySun)
+            assertFalse(app.prefs.followSun(dark = true))
+        } finally {
+            java.util.TimeZone.setDefault(zone)
+            app.prefs.themeBySun = false
+        }
     }
 
     @Test fun selectorPersistsEachThemeAndKeepsSettingsOpen() {

@@ -27,11 +27,13 @@ import app.toque.core.recipes.RecipeAdjustments
 import app.toque.core.recipes.Recipe
 import app.toque.core.recipes.UserRecipes
 import app.toque.machine.MachineService
+import app.toque.ui.WaitLine
 import app.toque.ui.MainActivity
 import app.toque.ui.Ui
 import app.toque.ui.screens.SitePublish
 import app.toque.ui.screens.AiDietScreen
 import app.toque.ui.screens.AiKeyScreen
+import app.toque.ui.screens.IdeasScreen
 import app.toque.ui.screens.AiProposalScreen
 import app.toque.ui.screens.AiRequestScreen
 import app.toque.ui.screens.CookScreen
@@ -301,6 +303,31 @@ class AiAssistantTest {
         cook(ai.id, 2)
         assertNotNull(findShown("J'ai vérifié ce réglage"))
         assertFalse(buttonOf("Lancer").isEnabled)
+    }
+
+    /** Vérification coupée dans les réglages : une étape de l'IA se lance d'un appui, toujours à la main et une par une. */
+    @Test fun anAiRecipeFollowsTheChoiceNotToConfirmEachStep() {
+        val app = start()
+        val parsed = AiProtocol.parseRecipe(answer)
+        val mixer = parsed.steps[3].machine!!
+        val ai = AiRecipes.reviewedDraft(parsed.copy(steps = parsed.steps.dropLast(1) + parsed.steps[3].copy(text = mixer.summary)))
+        save(app, ai)
+        app.prefs.confirmImportedSteps = false
+        try {
+            cook(ai.id, 2)
+            assertNull(findShown("J'ai vérifié ce réglage"))
+            assertTrue(buttonOf("Lancer").isEnabled)
+            // Rien ne part tout seul, et rien ne s'enchaîne.
+            assertFalse(app.machine.snapshot.jobActive)
+            assertNull(findShown("Puis, enchaînés automatiquement :\n• " + mixer.summary))
+            buttonOf("Lancer").performClick()
+            var tries = 0
+            while (!app.machine.snapshot.jobActive && tries++ < 200) { Thread.sleep(10); idle(1) }
+            assertTrue(app.machine.snapshot.jobActive)
+            assertEquals(1, app.machine.snapshot.phaseCount)
+            app.machine.stop()
+            leaveCooking()
+        } finally { app.prefs.confirmImportedSteps = true }
     }
 
     /** De la recherche à la recette enregistrée, en allemand ; une capture par écran de l'assistant. */
@@ -1096,6 +1123,7 @@ class AiAssistantTest {
         activity.push(AiRequestScreen(activity, "Kürbissuppe ohne Sahne für vier Personen"))
         idle(3)
         (activity.current as AiRequestScreen).waitingAt(23)
+        all(activity.current!!.view, WaitLine::class.java).single().busy = true
         idle(2)
         val shown = findShown("Die KI schreibt das Rezept … 0:23\n$usual Letztes Mal: 1:07.")
         assertNotNull(shown)
@@ -1111,6 +1139,27 @@ class AiAssistantTest {
         idle(2)
         assertNotNull(findShown("Die KI schreibt das Rezept … 1:05\nDas dauert länger, die Anfrage läuft aber noch. Toque wartet höchstens 3 Minuten."))
         shot("99e-ki-anfrage-wartet-lange")
+        activity.home()
+        idle(3)
+
+        // Un arc tourne tant que la demande est en route, et s'arrête avec elle (ici la clé d'essai est illisible).
+        for (screen in listOf(AiRequestScreen(activity, "Kürbissuppe") to "KI-Rezept erstellen",
+            IdeasScreen(activity) to "Gerichte vorschlagen")) {
+            activity.push(screen.first)
+            idle(3)
+            val line = all(screen.first.view, WaitLine::class.java).single()
+            assertFalse(line.busy)
+            all(screen.first.view, EditText::class.java).single().setText("Kürbis, Kartoffeln")
+            buttonOf(screen.second).performClick()
+            assertTrue(line.busy)
+            assertTrue(screen.first.keepAwake)
+            var tries = 0
+            while (screen.first.keepAwake && tries++ < 200) { Thread.sleep(10); idle(1) }
+            assertFalse(line.busy)
+            assertTrue(line.text.text.isNotEmpty())
+            activity.home()
+            idle(3)
+        }
     }
 
     /** L'image reçue est décodée, réduite et rangée sous un nom à elle ; la fiche propose la création ; l'image part avec la recette. */

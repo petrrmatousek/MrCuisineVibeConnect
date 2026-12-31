@@ -29,6 +29,7 @@ import app.toque.TimeSync
 import app.toque.ToqueApp
 import app.toque.companion.RobotCompanion
 import app.toque.core.i18n.I18n
+import app.toque.core.time.SunClock
 import app.toque.core.i18n.tr
 import app.toque.core.machine.Accessory
 import app.toque.core.machine.EventType
@@ -170,7 +171,11 @@ class MainActivity : Activity() {
         standby = Standby(this, root)
         splash = Splash(this, root)
         updates = UpdateAlert(this)
-        standby.onWake = { updates.onWake() }
+        standby.onWake = {
+            updates.onWake()
+            // La nuit a pu tomber, ou le jour se lever, pendant la veille.
+            root.post { followSun(woke = true) }
+        }
         KnobLight.log = { m -> app.log.write("molette", m) }
         KnobLight.idle(prefs.ring.on)
 
@@ -372,6 +377,34 @@ class MainActivity : Activity() {
         recreate()
     }
 
+    /** Les réglages « jour et nuit » ont changé : le bon thème tout de suite, puis retour à la page des réglages. */
+    fun applySunThemes() {
+        darkOutside()?.let { prefs.followSun(it) }
+        Ui.applyPreferences(prefs)
+        reopenSettings = true
+        recreate()
+    }
+
+    /** Fait-il nuit dehors ? null tant que l'horloge du robot n'est pas réglée. */
+    private fun darkOutside(): Boolean? =
+        if (TimeSync.plausible()) SunClock.dark(System.currentTimeMillis(), java.util.TimeZone.getDefault()) else null
+
+    /**
+     * Le soleil s'est couché ou levé : l'interface est reconstruite dans l'autre thème, seulement quand rien ne s'y
+     * perd (l'accueil seul, sans programme, minuteur qui sonne ni fenêtre ; voir [appearanceFromPhone]) et que
+     * personne n'est en train de toucher l'écran. En veille, on attend le réveil ([woke]).
+     */
+    internal fun followSun(woke: Boolean = false) {
+        if (!prefs.themeBySun || isFinishing || !activityResumed || standby.asleep) return
+        val s = snapshot
+        if (s.jobActive || s.busy || stack.size != 1 || current !is HomeScreen || overlayShown || timerAlarm.shown) return
+        if (!woke && standby.idleMs < SUN_IDLE_MS) return
+        if (prefs.followSun(darkOutside() ?: return)) {
+            Ui.applyPreferences(prefs)
+            recreate()
+        }
+    }
+
     /** Reset only screen colours; knob preferences remain owned by their own settings page. */
     fun resetThemeColours() {
         if (prefs.accentColor == 0) return
@@ -533,6 +566,7 @@ class MainActivity : Activity() {
             SyncService.reportUi(standby.idleMs, snapshot.busy || current is CookScreen || current?.keepAwake == true)
             SyncService.consider(this@MainActivity)
             root.postDelayed(this, 60_000)
+            followSun()
         }
     }
 
@@ -1336,6 +1370,8 @@ class MainActivity : Activity() {
 
     companion object {
         private var reopenSettings = false
+        /** Le thème ne change pas sous un doigt : ce temps sans geste d'abord. */
+        private const val SUN_IDLE_MS = 10_000L
         /** L'écran de démarrage choisi (cuisson manuelle) a déjà été ouvert dans ce processus. */
         private var startScreenShown = false
         private const val STORAGE_REQUEST = 7

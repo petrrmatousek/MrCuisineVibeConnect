@@ -127,6 +127,8 @@ class Prefs(context: Context) {
     var lightTheme: Boolean
         get() = ThemePalettes.resolve(themeId).light
         set(value) {
+            // Demandé exprès (téléphone) : le soleil ne le change plus dans la minute.
+            if (value != lightTheme) themeBySun = false
             p.edit().putString("themeId", if (value) "light" else "original")
                 .putBoolean("lightTheme", value).apply()
         }
@@ -137,6 +139,40 @@ class Prefs(context: Context) {
         if (themeId == theme.id) return
         p.edit().putString("themeId", theme.id).putBoolean("lightTheme", theme.light)
             .putInt("accentColor", 0).apply()
+    }
+
+    /** Un thème clair le jour, un sombre après le coucher du soleil ([app.toque.core.time.SunClock]). */
+    var themeBySun: Boolean by boolPref("themeBySun", false)
+    /** Les deux thèmes de [themeBySun] ; tant qu'ils ne sont pas choisis : celui en place et son pendant. */
+    var dayThemeId: String
+        get() = sunTheme("dayTheme", light = true)
+        set(value) { p.edit().putString("dayTheme", value).apply() }
+    var nightThemeId: String
+        get() = sunTheme("nightTheme", light = false)
+        set(value) { p.edit().putString("nightTheme", value).apply() }
+
+    private fun sunTheme(key: String, light: Boolean): String {
+        p.getString(key, null)?.let { id -> ThemePalettes.resolve(id).takeIf { it.id == id && it.light == light } }?.let { return it.id }
+        val now = ThemePalettes.resolve(themeId)
+        return (if (now.light == light) now else ThemePalettes.partner(now)).id
+    }
+
+    /**
+     * Met le thème du jour ou de la nuit ; vrai s'il a changé. Chacun garde la couleur choisie pour lui, que
+     * [selectTheme] efface : ici, personne n'a demandé à en changer.
+     */
+    fun followSun(dark: Boolean): Boolean {
+        if (!themeBySun) return false
+        // Les deux sont fixés ensemble : le pendant de l'un ne dépend plus du thème en place.
+        val day = dayThemeId
+        val night = nightThemeId
+        val next = ThemePalettes.resolve(if (dark) night else day)
+        val old = themeId
+        if (old == next.id) return false
+        p.edit().putString("dayTheme", day).putString("nightTheme", night)
+            .putInt("accentOf.$old", accentColor).putInt("accentColor", p.getInt("accentOf.${next.id}", 0))
+            .putString("themeId", next.id).putBoolean("lightTheme", next.light).apply()
+        return true
     }
 
     /** Zero means the selected theme's default accent, never a hardware/ring reset. */

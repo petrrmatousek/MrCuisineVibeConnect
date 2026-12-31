@@ -1360,7 +1360,7 @@
   "Prévenir avant de passer une étape non terminée": "Upozornit před přeskočením nedokončeného kroku",
   "Demande confirmation sur « Suivant » si l'étape machine n'a pas encore tourné ou si l'ingrédient n'a pas encore été pesé.": "Po stisku „Další“ se zeptá, pokud krok robota ještě neproběhl nebo surovina ještě nebyla zvážená.",
   "Confirmer les réglages importés avant de lancer": "Před spuštěním potvrdit importovaná nastavení",
-  "Affiche « J'ai vérifié ce réglage » avant chaque étape machine importée. Les contrôles de sécurité du robot restent toujours actifs.": "Před každým importovaným krokem robota zobrazí „Nastavení je zkontrolované“. Bezpečnostní kontroly robota zůstávají vždy zapnuté.",
+  "Affiche « J'ai vérifié ce réglage » avant chaque étape machine importée ou écrite par l'IA. Les contrôles de sécurité du robot restent toujours actifs.": "Před každým krokem robota, který je importovaný nebo od AI, zobrazí „Nastavení je zkontrolované“. Bezpečnostní kontroly robota zůstávají vždy zapnuté.",
   "Planning": "Jídelníček",
   "Semaine": "Týden",
   "Courses": "Nákup",
@@ -1522,5 +1522,11 @@
   "« %s » reste privée : vous seul la voyez sur le site.": "„%s“ zůstane soukromý: na webu ho uvidíte jen vy.",
   "Sur ce robot seulement · toucher pour la garder aussi sur votre compte": "Jen v tomto robotu · klepnutím ho uložíte i na svůj účet",
   "Limite de demandes atteinte chez %s. Réessayez dans une minute, ou demain.": "Limit požadavků u %s je vyčerpaný. Zkuste to za minutu, nebo zítra.",
-  "Clé gratuite à créer sur %s. Le nombre de demandes gratuites est limité ; n'écrivez rien de personnel dans vos demandes.": "Bezplatný klíč si vytvoříte na %s. Počet požadavků zdarma je omezený. Do zadání nepište nic osobního."
+  "Clé gratuite à créer sur %s. Le nombre de demandes gratuites est limité ; n'écrivez rien de personnel dans vos demandes.": "Bezplatný klíč si vytvoříte na %s. Počet požadavků zdarma je omezený. Do zadání nepište nic osobního.",
+  "Thème sombre après le coucher du soleil": "Tmavý motiv po západu slunce",
+  "Thème de jour": "Motiv ve dne",
+  "Thème de nuit": "Motiv v noci",
+  "Aujourd'hui, lever du soleil à %s et coucher à %s, d'après le fuseau horaire du robot.": "Dnes slunce vychází v %s a zapadá v %s, podle časového pásma robota.",
+  "Fuseau horaire sans position connue : jour de %d h à %d h.": "Pro toto časové pásmo není známá poloha: den je od %d do %d hodin.",
+  "Le thème change sur l'accueil, jamais pendant un programme.": "Motiv se mění na úvodní obrazovce, nikdy během programu."
 }

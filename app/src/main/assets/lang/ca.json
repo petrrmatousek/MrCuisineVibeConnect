@@ -1360,7 +1360,7 @@
   "Prévenir avant de passer une étape non terminée": "Avisar abans de saltar un pas incomplet",
   "Demande confirmation sur « Suivant » si l'étape machine n'a pas encore tourné ou si l'ingrédient n'a pas encore été pesé.": "Demana confirmació abans d'avançar si el pas no s'ha completat.",
   "Confirmer les réglages importés avant de lancer": "Confirmar ajustos importats abans d'executar",
-  "Affiche « J'ai vérifié ce réglage » avant chaque étape machine importée. Les contrôles de sécurité du robot restent toujours actifs.": "Mostra la confirmació abans de cada pas importat. La seguretat sempre resta activa.",
+  "Affiche « J'ai vérifié ce réglage » avant chaque étape machine importée ou écrite par l'IA. Les contrôles de sécurité du robot restent toujours actifs.": "Mostra la confirmació abans de cada pas importat o escrit per la IA. La seguretat sempre resta activa.",
   "Planning": "Pla setmanal",
   "Semaine": "Setmana",
   "Courses": "Compra",
@@ -1522,5 +1522,11 @@
   "« %s » reste privée : vous seul la voyez sur le site.": "«%s» continua sent privada: només vostè la veu al lloc web.",
   "Sur ce robot seulement · toucher pour la garder aussi sur votre compte": "Només en aquest robot · toqueu per desar-la també al vostre compte",
   "Limite de demandes atteinte chez %s. Réessayez dans une minute, ou demain.": "S'ha arribat al límit de peticions a %s. Torneu-ho a provar d'aquí a un minut, o demà.",
-  "Clé gratuite à créer sur %s. Le nombre de demandes gratuites est limité ; n'écrivez rien de personnel dans vos demandes.": "Creeu una clau gratuïta a %s. El nombre de peticions gratuïtes és limitat; no hi escriviu res personal."
+  "Clé gratuite à créer sur %s. Le nombre de demandes gratuites est limité ; n'écrivez rien de personnel dans vos demandes.": "Creeu una clau gratuïta a %s. El nombre de peticions gratuïtes és limitat; no hi escriviu res personal.",
+  "Thème sombre après le coucher du soleil": "Tema fosc després de la posta de sol",
+  "Thème de jour": "Tema de dia",
+  "Thème de nuit": "Tema de nit",
+  "Aujourd'hui, lever du soleil à %s et coucher à %s, d'après le fuseau horaire du robot.": "Avui el sol surt a les %s i es pon a les %s, segons el fus horari del robot.",
+  "Fuseau horaire sans position connue : jour de %d h à %d h.": "Fus horari sense ubicació coneguda: de dia de %d a %d h.",
+  "Le thème change sur l'accueil, jamais pendant un programme.": "El tema canvia a la pantalla d'inici, mai durant un programa."
 }

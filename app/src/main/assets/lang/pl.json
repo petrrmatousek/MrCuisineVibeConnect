@@ -1360,7 +1360,7 @@
   "Prévenir avant de passer une étape non terminée": "Ostrzegaj przed pominięciem niedokończonego kroku",
   "Demande confirmation sur « Suivant » si l'étape machine n'a pas encore tourné ou si l'ingrédient n'a pas encore été pesé.": "Pyta przed przejściem dalej, jeśli krok maszyny lub ważenie nie zostały wykonane.",
   "Confirmer les réglages importés avant de lancer": "Potwierdzaj zaimportowane ustawienia przed startem",
-  "Affiche « J'ai vérifié ce réglage » avant chaque étape machine importée. Les contrôles de sécurité du robot restent toujours actifs.": "Pokazuje potwierdzenie dla importowanych kroków. Zabezpieczenia robota pozostają aktywne.",
+  "Affiche « J'ai vérifié ce réglage » avant chaque étape machine importée ou écrite par l'IA. Les contrôles de sécurité du robot restent toujours actifs.": "Pokazuje potwierdzenie dla kroków importowanych lub napisanych przez AI. Zabezpieczenia robota pozostają aktywne.",
   "Planning": "Plan tygodnia",
   "Semaine": "Tydzień",
   "Courses": "Zakupy",
@@ -1522,5 +1522,11 @@
   "« %s » reste privée : vous seul la voyez sur le site.": "„%s” pozostaje prywatny: na stronie widzisz go tylko Ty.",
   "Sur ce robot seulement · toucher pour la garder aussi sur votre compte": "Tylko w tym robocie · dotknij, aby zachować go też na swoim koncie",
   "Limite de demandes atteinte chez %s. Réessayez dans une minute, ou demain.": "Osiągnięto limit zapytań w %s. Spróbuj ponownie za minutę lub jutro.",
-  "Clé gratuite à créer sur %s. Le nombre de demandes gratuites est limité ; n'écrivez rien de personnel dans vos demandes.": "Bezpłatny klucz utworzysz na %s. Liczba bezpłatnych zapytań jest ograniczona; nie wpisuj w nich nic osobistego."
+  "Clé gratuite à créer sur %s. Le nombre de demandes gratuites est limité ; n'écrivez rien de personnel dans vos demandes.": "Bezpłatny klucz utworzysz na %s. Liczba bezpłatnych zapytań jest ograniczona; nie wpisuj w nich nic osobistego.",
+  "Thème sombre après le coucher du soleil": "Ciemny motyw po zachodzie słońca",
+  "Thème de jour": "Motyw dzienny",
+  "Thème de nuit": "Motyw nocny",
+  "Aujourd'hui, lever du soleil à %s et coucher à %s, d'après le fuseau horaire du robot.": "Dziś słońce wschodzi o %s i zachodzi o %s, według strefy czasowej robota.",
+  "Fuseau horaire sans position connue : jour de %d h à %d h.": "Brak znanego położenia dla tej strefy czasowej: dzień trwa od %d do %d.",
+  "Le thème change sur l'accueil, jamais pendant un programme.": "Motyw zmienia się na ekranie głównym, nigdy podczas programu."
 }

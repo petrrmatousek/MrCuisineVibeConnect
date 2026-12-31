@@ -31,8 +31,7 @@ internal class IdeasScreen(a: MainActivity) : AiTaskScreen(a) {
         dietsText().let { if (it.isNotEmpty()) card.addView(Ui.text(c, it, 17f, Ui.TEXT2), Ui.lp(t = 6)) }
         input = field(tr("Ex. : poulet, carottes, riz, crème"), 1500, 4)
         card.addView(input, Ui.lp(t = 12))
-        status = Ui.text(c, "", 18f, Ui.TEXT2)
-        card.addView(status, Ui.lp(t = 12))
+        card.addView(waitLine, Ui.lp(t = 12))
         val row = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
         submit = Ui.button(c, tr("Proposer des plats"), Ui.Style.PRIMARY, Icon.Kind.BOLT) { send() }
         row.addView(submit, Ui.lp(Ui.WRAP, Ui.WRAP, r = 12))

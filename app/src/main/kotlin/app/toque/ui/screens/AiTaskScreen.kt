@@ -14,6 +14,7 @@ import app.toque.core.i18n.tr
 import app.toque.ui.MainActivity
 import app.toque.ui.Screen
 import app.toque.ui.Ui
+import app.toque.ui.WaitLine
 
 /**
  * Un écran qui envoie une demande à l'IA et attend sa réponse : ce qui manque avant, le temps qui
@@ -21,9 +22,11 @@ import app.toque.ui.Ui
  */
 internal abstract class AiTaskScreen(a: MainActivity) : Screen(a) {
     override val keepAwake get() = task != null
-    protected lateinit var status: TextView
+    /** La ligne d'état, avec l'arc qui tourne tant qu'une demande est en cours. */
+    protected val waitLine: WaitLine by lazy { WaitLine(c) }
+    protected val status: TextView get() = waitLine.text
     protected var task: AiClient.Task? = null
-        private set
+        private set(value) { field = value; waitLine.busy = value != null }
     protected var active = false
         private set
     private var startedAt = 0L

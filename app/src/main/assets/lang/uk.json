@@ -1360,7 +1360,7 @@
   "Prévenir avant de passer une étape non terminée": "Попереджати перед пропуском незавершеного кроку",
   "Demande confirmation sur « Suivant » si l'étape machine n'a pas encore tourné ou si l'ingrédient n'a pas encore été pesé.": "Питає підтвердження, якщо крок машини або зважування ще не виконані.",
   "Confirmer les réglages importés avant de lancer": "Підтверджувати імпортовані налаштування перед стартом",
-  "Affiche « J'ai vérifié ce réglage » avant chaque étape machine importée. Les contrôles de sécurité du robot restent toujours actifs.": "Показує підтвердження перед імпортованими кроками. Захист робота завжди активний.",
+  "Affiche « J'ai vérifié ce réglage » avant chaque étape machine importée ou écrite par l'IA. Les contrôles de sécurité du robot restent toujours actifs.": "Показує підтвердження перед кроками, що імпортовані або написані ШІ. Захист робота завжди активний.",
   "Planning": "План на тиждень",
   "Semaine": "Тиждень",
   "Courses": "Покупки",
@@ -1522,5 +1522,11 @@
   "« %s » reste privée : vous seul la voyez sur le site.": "«%s» залишається приватним: на сайті його бачите лише ви.",
   "Sur ce robot seulement · toucher pour la garder aussi sur votre compte": "Лише на цьому роботі · торкніться, щоб зберегти його й у своєму обліковому записі",
   "Limite de demandes atteinte chez %s. Réessayez dans une minute, ou demain.": "Досягнуто ліміту запитів у %s. Спробуйте ще раз за хвилину або завтра.",
-  "Clé gratuite à créer sur %s. Le nombre de demandes gratuites est limité ; n'écrivez rien de personnel dans vos demandes.": "Безкоштовний ключ можна створити на %s. Кількість безкоштовних запитів обмежена; не пишіть у них нічого особистого."
+  "Clé gratuite à créer sur %s. Le nombre de demandes gratuites est limité ; n'écrivez rien de personnel dans vos demandes.": "Безкоштовний ключ можна створити на %s. Кількість безкоштовних запитів обмежена; не пишіть у них нічого особистого.",
+  "Thème sombre après le coucher du soleil": "Темна тема після заходу сонця",
+  "Thème de jour": "Тема вдень",
+  "Thème de nuit": "Тема вночі",
+  "Aujourd'hui, lever du soleil à %s et coucher à %s, d'après le fuseau horaire du robot.": "Сьогодні сонце сходить о %s і заходить о %s, за часовим поясом робота.",
+  "Fuseau horaire sans position connue : jour de %d h à %d h.": "Для цього часового поясу місце невідоме: день триває з %d до %d години.",
+  "Le thème change sur l'accueil, jamais pendant un programme.": "Тема змінюється на головному екрані, ніколи під час програми."
 }

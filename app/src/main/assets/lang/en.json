@@ -1360,7 +1360,7 @@
   "Prévenir avant de passer une étape non terminée": "Warn before skipping an unfinished step",
   "Demande confirmation sur « Suivant » si l'étape machine n'a pas encore tourné ou si l'ingrédient n'a pas encore été pesé.": "Asks before advancing on Next if the machine step hasn't run yet or the ingredient hasn't been weighed.",
   "Confirmer les réglages importés avant de lancer": "Confirm imported settings before running",
-  "Affiche « J'ai vérifié ce réglage » avant chaque étape machine importée. Les contrôles de sécurité du robot restent toujours actifs.": "Shows “I've checked this setting” before each imported machine step. Built-in robot safety checks always remain active.",
+  "Affiche « J'ai vérifié ce réglage » avant chaque étape machine importée ou écrite par l'IA. Les contrôles de sécurité du robot restent toujours actifs.": "Shows “I've checked this setting” before each machine step that is imported or written by the AI. Built-in robot safety checks always remain active.",
   "Planning": "Meal plan",
   "Semaine": "Week",
   "Courses": "Shopping",
@@ -1522,5 +1522,11 @@
   "« %s » reste privée : vous seul la voyez sur le site.": "“%s” stays private: only you can see it on the site.",
   "Sur ce robot seulement · toucher pour la garder aussi sur votre compte": "Only on this robot · tap to keep it on your account too",
   "Limite de demandes atteinte chez %s. Réessayez dans une minute, ou demain.": "Request limit reached at %s. Try again in a minute, or tomorrow.",
-  "Clé gratuite à créer sur %s. Le nombre de demandes gratuites est limité ; n'écrivez rien de personnel dans vos demandes.": "Create a free key at %s. The number of free requests is limited; do not write anything personal in your requests."
+  "Clé gratuite à créer sur %s. Le nombre de demandes gratuites est limité ; n'écrivez rien de personnel dans vos demandes.": "Create a free key at %s. The number of free requests is limited; do not write anything personal in your requests.",
+  "Thème sombre après le coucher du soleil": "Dark theme after sunset",
+  "Thème de jour": "Day theme",
+  "Thème de nuit": "Night theme",
+  "Aujourd'hui, lever du soleil à %s et coucher à %s, d'après le fuseau horaire du robot.": "Today the sun rises at %s and sets at %s, based on the robot's time zone.",
+  "Fuseau horaire sans position connue : jour de %d h à %d h.": "No known location for this time zone: day is from %d:00 to %d:00.",
+  "Le thème change sur l'accueil, jamais pendant un programme.": "The theme changes on the home screen, never during a program."
 }

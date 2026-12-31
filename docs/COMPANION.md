@@ -933,6 +933,7 @@ no override is saved. `robot.anyAccent` retains its existing meaning.
 
 | Phone request | Robot behaviour |
 | --- | --- |
+| Switch the mode while the robot follows the sun (light by day, dark after sunset) | As below, and the robot stops following the sun until its owner turns it on again |
 | Echo the reported accent and mode | No rebuild, no appearance journal entry, named theme retained |
 | Change accent only, or change accent while echoing `dark` | Named dark theme retained; only the screen accent override changes |
 | Switch from dark to `light` | Select Light; preserve an explicit screen accent override |

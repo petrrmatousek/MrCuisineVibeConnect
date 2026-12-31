@@ -1360,7 +1360,7 @@
   "Prévenir avant de passer une étape non terminée": "Avisar antes de saltar um passo incompleto",
   "Demande confirmation sur « Suivant » si l'étape machine n'a pas encore tourné ou si l'ingrédient n'a pas encore été pesé.": "Pede confirmação antes de avançar se o passo não tiver sido concluído.",
   "Confirmer les réglages importés avant de lancer": "Confirmar definições importadas antes de iniciar",
-  "Affiche « J'ai vérifié ce réglage » avant chaque étape machine importée. Les contrôles de sécurité du robot restent toujours actifs.": "Mostra confirmação antes de passos importados. A segurança do robô mantém-se ativa.",
+  "Affiche « J'ai vérifié ce réglage » avant chaque étape machine importée ou écrite par l'IA. Les contrôles de sécurité du robot restent toujours actifs.": "Mostra confirmação antes de passos importados ou escritos pela IA. A segurança do robô mantém-se ativa.",
   "Planning": "Plano semanal",
   "Semaine": "Semana",
   "Courses": "Compras",
@@ -1522,5 +1522,11 @@
   "« %s » reste privée : vous seul la voyez sur le site.": "«%s» continua privada: só você a vê no site.",
   "Sur ce robot seulement · toucher pour la garder aussi sur votre compte": "Apenas neste robô · toque para a guardar também na sua conta",
   "Limite de demandes atteinte chez %s. Réessayez dans une minute, ou demain.": "Limite de pedidos atingido em %s. Tente novamente dentro de um minuto, ou amanhã.",
-  "Clé gratuite à créer sur %s. Le nombre de demandes gratuites est limité ; n'écrivez rien de personnel dans vos demandes.": "Crie uma chave gratuita em %s. O número de pedidos gratuitos é limitado; não escreva nada pessoal nos seus pedidos."
+  "Clé gratuite à créer sur %s. Le nombre de demandes gratuites est limité ; n'écrivez rien de personnel dans vos demandes.": "Crie uma chave gratuita em %s. O número de pedidos gratuitos é limitado; não escreva nada pessoal nos seus pedidos.",
+  "Thème sombre après le coucher du soleil": "Tema escuro após o pôr do sol",
+  "Thème de jour": "Tema de dia",
+  "Thème de nuit": "Tema de noite",
+  "Aujourd'hui, lever du soleil à %s et coucher à %s, d'après le fuseau horaire du robot.": "Hoje o sol nasce às %s e põe-se às %s, segundo o fuso horário do robô.",
+  "Fuseau horaire sans position connue : jour de %d h à %d h.": "Fuso horário sem localização conhecida: dia das %d às %d h.",
+  "Le thème change sur l'accueil, jamais pendant un programme.": "O tema muda no ecrã inicial, nunca durante um programa."
 }

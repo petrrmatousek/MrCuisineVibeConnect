@@ -20,6 +20,7 @@ import app.toque.ui.Icon
 import app.toque.ui.MainActivity
 import app.toque.ui.Screen
 import app.toque.ui.Ui
+import app.toque.ui.WaitLine
 
 /** Une demande éditable, sans historique de conversation. */
 internal class AiRequestScreen(
@@ -39,6 +40,7 @@ internal class AiRequestScreen(
     override val keepAwake get() = task != null
     private lateinit var input: EditText
     private lateinit var scroll: ScrollView
+    private lateinit var wait: WaitLine
     private lateinit var status: TextView
     private lateinit var diets: TextView
     private lateinit var submit: View
@@ -93,8 +95,9 @@ internal class AiRequestScreen(
         micButton.contentDescription = tr("Dicter")
         field.addView(micButton, Ui.lp(Ui.WRAP, Ui.WRAP, l = 12))
         card.addView(field, Ui.lp(t = 12))
-        status = Ui.text(c, "", 18f, Ui.TEXT2)
-        card.addView(status, Ui.lp(t = 12))
+        wait = WaitLine(c)
+        status = wait.text
+        card.addView(wait, Ui.lp(t = 12))
         val row = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
         submit = Ui.button(c, if (onSearch != null) tr("Rechercher") else if (original != null) tr("Modifier avec l’IA")
             else tr("Créer une recette IA"), Ui.Style.PRIMARY, if (onSearch != null) Icon.Kind.SEARCH else Icon.Kind.EDIT) { send() }
@@ -231,6 +234,7 @@ internal class AiRequestScreen(
 
     private fun render() {
         input.isEnabled = task == null
+        wait.busy = task != null
         val missing = access()
         Ui.setButtonEnabled(submit, active && task == null && missing == null)
         keyButton.visibility = if (missing?.gap == AiSettings.Gap.KEY) View.VISIBLE else View.GONE
