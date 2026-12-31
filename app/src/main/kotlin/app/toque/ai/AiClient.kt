@@ -182,7 +182,8 @@ internal object AiClient {
         val profile = RobotProfiles.active
         val lang = if (s.language == "auto") I18n.code else s.language
         val instructions = AiProtocol.recipeInstructions(profile.displayName, lang, profile.capabilities.temperaturesC)
-            .let { base -> AiDiets.instructions(s.diets).let { diets -> if (diets.isEmpty()) base else base + "\n" + diets } }
+            .let { base -> AiDiets.instructions(s.diets).let { diets -> if (diets.isEmpty()) base else base + "\n" + diets } } +
+            "\n" + AiProtocol.languageRule(lang)
         val input = Json.write(mapOf("request" to request.take(2000), "original" to original?.let { AiRecipes.forRevision(it) }))
         require(input.length <= 64000)
         AiProtocol.parseRecipe(respond(task, ctx, pr, key, s.textModel, instructions, input, AiProtocol.Ask.RECIPE))
@@ -200,7 +201,7 @@ internal object AiClient {
         val page = if (address != null) fetch(task, ctx, address) else WebRecipe.Page("", source)
         val profile = RobotProfiles.active
         val instructions = listOf(AiProtocol.recipeInstructions(profile.displayName, recipeLanguage(ctx), profile.capabilities.temperaturesC),
-            WebRecipe.instructions, AiDiets.instructions(s.diets)).filter { it.isNotEmpty() }.joinToString("\n")
+            WebRecipe.instructions, AiDiets.instructions(s.diets), AiProtocol.languageRule(recipeLanguage(ctx))).filter { it.isNotEmpty() }.joinToString("\n")
         WebRecipe.parse(respond(task, ctx, pr, key, s.textModel, instructions, WebRecipe.input(page), AiProtocol.Ask.RECIPE))
             .let { if (address == null) it else it.copy(author = WebRecipe.site(address)) }
     }, done)

@@ -519,7 +519,7 @@ class AiProtocolTest {
         val temps = listOf(37, 45, 100, 120, 130)
         val text = AiProtocol.recipeInstructions("Monsieur Cuisine Connect", "de", temps).replace(Regex("\\s+"), " ")
         assertTrue(text.startsWith("Create or revise one practical recipe for Monsieur Cuisine Connect,"))
-        assertTrue(text.contains("Write the recipe in language de."))
+        assertTrue(text.contains("Write the recipe in German (de)."))
         // Le robot hache : plus de découpe à la main de ce que la lame sait faire.
         assertTrue(text.contains("never ask to dice, mince, chop or grate that by hand"))
         // Les rappels de routine sont nommés pour être laissés de côté, plus demandés.
@@ -560,6 +560,16 @@ class AiProtocolTest {
         val lidl = draft.copy(id = "web-12345", aiGenerated = false)
         assertFalse(AiRecipes.replaceable(lidl))
         assertTrue(runCatching { AiRecipes.replacing(lidl, draft) }.isFailure)
+    }
+
+    /** Un petit modèle écrivait en anglais les étapes d'une recette tchèque : la langue est nommée, et rappelée à la fin. */
+    @Test fun theRecipeLanguageIsNamedAndRepeated() {
+        assertEquals("Czech (cs)", AiProtocol.languageName("cs"))
+        assertEquals("xx", AiProtocol.languageName("xx"))
+        assertTrue(AiProtocol.recipeInstructions("Monsieur Cuisine Smart", "cs", listOf(37, 100)).contains("Write the recipe in Czech (cs)."))
+        val rule = AiProtocol.languageRule("cs").replace(Regex("\\s+"), " ")
+        assertTrue(rule.contains("every text of the answer in Czech (cs)") && rule.contains("the text of every step"))
+        assertTrue(DishIdea.instructions("Monsieur Cuisine Smart", "cs").contains("Answer in Czech (cs)."))
     }
 
     /** Titres de parties (« Pâte », « Sauce ») : lus, gardés à l'enregistrement et traduits avec le reste. */

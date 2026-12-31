@@ -676,6 +676,21 @@ object AiProtocol {
     /** Dès ce poids, une recette IA fait peser l'ingrédient ; en dessous, la balance du robot est trop peu précise. */
     private const val WEIGH_FROM_G = 10
 
+    /** Le nom anglais d'une langue avec son code (« Czech (cs) ») : un petit modèle suit mal un code seul. */
+    fun languageName(code: String): String = java.util.Locale(code).getDisplayLanguage(java.util.Locale.ENGLISH)
+        .let { if (it.isEmpty() || it == code) code else "$it ($code)" }
+
+    /**
+     * Rappel de la langue, à mettre tout à la fin des consignes : elles sont en anglais, exemples compris, et un
+     * petit modèle recopiait ces exemples (« Chop. ») dans une recette tchèque.
+     */
+    fun languageRule(language: String): String = languageName(language).let { """
+        Language: write every text of the answer in $it: title, ingredient names and units, the text of every step,
+        weigh labels and groups. This also holds when the request, the original recipe or a web page is in another
+        language; only a request that names another language changes it. The English phrases quoted in these
+        instructions show the style only: write their natural equivalent in $it, never the English words.
+    """.trimIndent() }
+
     /**
      * Les consignes d'une création ou d'une modification de recette pour [robot] (son nom, dit au modèle), dans
      * la langue [language], avec les températures de sa table.
@@ -687,7 +702,7 @@ object AiProtocol {
      */
     fun recipeInstructions(robot: String, language: String, temperaturesC: List<Int>): String = """
         Create or revise one practical recipe for $robot, a cooking robot with a heated mixing bowl, a blade, a whisk
-        and a built-in scale. Write the recipe in language $language. Return the complete recipe matching the JSON schema,
+        and a built-in scale. Write the recipe in ${languageName(language)}. Return the complete recipe matching the JSON schema,
         with explicit ingredients and quantities that fit the bowl.
 
         Let the robot do the work. Whatever the blade can chop, grate, grind, puree, mix or knead goes into the bowl
