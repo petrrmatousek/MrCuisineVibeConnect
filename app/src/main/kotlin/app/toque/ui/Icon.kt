@@ -15,7 +15,7 @@ class Icon(context: Context, var kind: Kind, color: Int) : View(context) {
         CHEVRON, LINK, INFO, POT, TIMER, DROP, EDIT, TRASH, PEOPLE, DOWNLOAD, UPLOAD, GLOBE, BELL,
         PHONE, WARNING_FILLED, SCREEN, KNOB, KEYBOARD_HIDE, COFFEE, FILTER, SORT, MIC, CALENDAR, CART, SPLIT,
         /** Programmes : ce qu'on prépare plutôt qu'un symbole. */
-        ROLLING_PIN, STEAMER, PAN, JAR, SPRAY, BOWL, GLASS, EGGS, WATER_BATH, RISING, RICE, KETTLE,
+        ROLLING_PIN, STEAMER, PAN, JAR, SPRAY, BOWL, GLASS, EGGS, WATER_BATH, RISING, RICE, KETTLE, GRATER,
     }
 
     init {
@@ -353,6 +353,14 @@ class Icon(context: Context, var kind: Kind, color: Int) : View(context) {
                 p.reset(); p.moveTo(14.2f, 7.2f); p.cubicTo(14.8f, 6.6f, 15.4f, 6.3f, 16f, 6.3f); p.cubicTo(18.5f, 6.3f, 20.4f, 9.6f, 20.4f, 12f); p.cubicTo(20.4f, 14.4f, 18.6f, 15.8f, 16.2f, 15.8f); p.cubicTo(15f, 15.8f, 14f, 15.5f, 13.2f, 14.8f)
                 canvas.drawPath(p, stroke)
                 p.reset(); wave(p, 19.5f); canvas.drawPath(p, stroke)
+            }
+            // Râpe à poignée.
+            Kind.GRATER -> {
+                p.moveTo(7.6f, 7f); p.lineTo(16.4f, 7f); p.lineTo(19f, 21f); p.lineTo(5f, 21f); p.close(); canvas.drawPath(p, stroke)
+                p.reset(); p.moveTo(9.3f, 7f); p.lineTo(9.3f, 4.6f); p.cubicTo(9.3f, 3.2f, 10f, 2.6f, 11.2f, 2.6f); p.lineTo(12.8f, 2.6f)
+                p.cubicTo(14f, 2.6f, 14.7f, 3.2f, 14.7f, 4.6f); p.lineTo(14.7f, 7f); canvas.drawPath(p, stroke)
+                for ((y, xs) in listOf(10.6f to floatArrayOf(10.2f, 13.8f), 14f to floatArrayOf(8.8f, 12f, 15.2f), 17.4f to floatArrayOf(8.4f, 12f, 15.6f)))
+                    for (x in xs) canvas.drawCircle(x, y, 1.05f, fill)
             }
             // Thermomètre dans l'eau.
             Kind.WATER_BATH -> {

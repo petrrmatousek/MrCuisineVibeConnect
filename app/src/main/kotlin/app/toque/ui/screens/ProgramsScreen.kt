@@ -15,6 +15,8 @@ import app.toque.core.machine.Programs
 import app.toque.core.machine.Snapshot
 import app.toque.core.protocol.SmartProgram
 import app.toque.core.recipes.ManualPresets
+import app.toque.core.recipes.StepProgram
+import app.toque.core.recipes.StepSettings
 import app.toque.core.robot.Feature
 import app.toque.core.robot.RobotProfiles
 import app.toque.ui.HoldButton
@@ -125,6 +127,7 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
         if (isSmart) smart(Feature.KETTLE, Icon.Kind.KETTLE, tr("Chauffe l'eau et s'arrête dès qu'elle bout, au plus tard à la fin de la durée."),
             SmartProgram.KETTLE, 10 * 60, 60) { ms, _ -> Programs.smartKettle(ms, Feature.KETTLE.label) }
         else smart(Feature.KETTLE, Icon.Kind.KETTLE, tr("Chauffe l'eau à 100 °C en remuant doucement."), SmartProgram.KETTLE, 10 * 60, 60),
+        smart(Feature.SLICER, Icon.Kind.GRATER, StepSettings.hint(StepProgram.SLICER), SmartProgram.SLICER, 30, 10).copy(min = 10),
     )
     private val isConnect = RobotProfiles.active == RobotProfiles.MC_CONNECT
     private val progs = run {
@@ -191,7 +194,7 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
         private val ORDER = listOf(
             Feature.KNEAD, Feature.STEAM, Feature.TOAST, Feature.YOGURT, Feature.CLEANING, Feature.MIXER,
             Feature.SMOOTHIE, Feature.EGGS, Feature.SOUS_VIDE, Feature.SLOW_COOK, Feature.FERMENT, Feature.RICE,
-            Feature.KETTLE,
+            Feature.KETTLE, Feature.SLICER,
         )
 
         /** Smart programs that fit within existing [SafetyPolicy] limits on Connect (excluding high-speed heated cleaning). */

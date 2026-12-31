@@ -88,6 +88,19 @@ class McOnlineTest {
         assertEquals(3, decoded.steps.single().machine!!.speed)
     }
 
+    @Test fun theSlicerStepBecomesTheProgram() {
+        fun step(mode: String) = McOnline.parseRecipe("""{"data":{"recipe":{"id":3,"name":"Salade","deviceTypes":["MC3.0"],
+            "servingSizes":[{"steps":[{"deviceSetting":{"mode":"$mode","settings":[{"time":45,"speedFloat":5.0}]}}]}]}}}""")!!.steps.single()
+        val m = step("food_processor").machine!!
+        assertEquals(StepProgram.SLICER, m.program)
+        assertEquals(45, m.seconds)
+        assertNull(step("unknown").machine)
+        // Gardé tel quel dans la base du robot.
+        val r = McOnline.parseRecipe("""{"data":{"recipe":{"id":3,"name":"Salade","deviceTypes":["MC3.0"],
+            "servingSizes":[{"steps":[{"deviceSetting":{"mode":"food_processor","settings":[{"time":45}]}}]}]}}}""")!!
+        assertEquals(m, RecipeCodec.decode(RecipeCodec.encode(r))!!.steps.single().machine)
+    }
+
     @Test fun page() {
         val p = McOnline.parsePage(fixture("mc-online-page.json"))
         assertEquals(3, p.total)

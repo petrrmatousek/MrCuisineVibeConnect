@@ -1,6 +1,7 @@
 package app.toque.core.recipes
 
 import app.toque.core.i18n.tr
+import app.toque.core.i18n.trKey
 import app.toque.core.machine.Accessory
 import app.toque.core.machine.Limits
 import app.toque.core.machine.ManualLimits
@@ -47,6 +48,9 @@ object StepSettings {
     const val PULSES = "pulses"
     val FIELDS = listOf(SECONDS, SPEED, TEMP, REVERSE, ACCESSORY, PULSES)
 
+    /** Trancheuse-râpe : la notice de l'accessoire (vitesse 5 seulement, poussoir, jamais de Turbo). */
+    val SLICER_HINT = trKey("Montez le disque et fermez le couvercle de l'accessoire. Vitesse 5, sans chauffe. Poussez avec le poussoir, jamais avec les doigts. Jamais de Turbo avec le disque.")
+
     /** Impulsions conseillées d'un Turbo, comme l'éditeur du robot. */
     const val MIN_PULSES = 1
     const val MAX_PULSES = 10
@@ -63,6 +67,7 @@ object StepSettings {
         StepProgram.SOUS_VIDE -> StepMachine(StepProgram.SOUS_VIDE, seconds = 3600, tempC = 60)
         StepProgram.SLOW_COOK -> StepMachine(StepProgram.SLOW_COOK, seconds = 2 * 3600, tempC = 90)
         StepProgram.FERMENT -> StepMachine(StepProgram.FERMENT, seconds = 8 * 3600, tempC = 40)
+        StepProgram.SLICER -> StepMachine(StepProgram.SLICER, seconds = 30)
     }
 
     /** Programme du Smart qui porte ce genre (bornes de son appli d'origine), ou null. */
@@ -72,6 +77,7 @@ object StepSettings {
         StepProgram.SOUS_VIDE -> SmartProgram.SOUS_VIDE
         StepProgram.SLOW_COOK -> SmartProgram.MIJOTER_BRASSE
         StepProgram.FERMENT -> SmartProgram.FERMENTER_BRASSE
+        StepProgram.SLICER -> SmartProgram.SLICER
         else -> null
     }
 
@@ -80,6 +86,7 @@ object StepSettings {
         StepProgram.STEAM -> tr("Mettez au moins 500 g d'eau dans le bol. 120 °C, la lame reste immobile.")
         StepProgram.TOAST -> tr("Dorer oignons, lardons, viandes à 130 °C, avec un brassage doux en sens inverse.")
         StepProgram.KNEAD -> tr("Pâtes à pain, pizza, brioche. Alterne sens inverse et normal à vitesse 4.")
+        StepProgram.SLICER -> tr(SLICER_HINT)
         StepProgram.MIXER, StepProgram.SMOOTHIE, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT ->
             tr("Programme du Monsieur Cuisine Smart, comme sur son appli d'origine.")
         else -> ""

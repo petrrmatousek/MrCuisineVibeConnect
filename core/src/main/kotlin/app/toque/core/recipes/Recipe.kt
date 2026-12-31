@@ -62,7 +62,8 @@ enum class StepProgram(val key: String, val kind: JobKind, val feature: Feature,
     SMOOTHIE("smoothie", JobKind.PROGRAM, Feature.SMOOTHIE),
     SOUS_VIDE("sous-vide", JobKind.PROGRAM, Feature.SOUS_VIDE, heated = true),
     SLOW_COOK("mijoter", JobKind.PROGRAM, Feature.SLOW_COOK, heated = true),
-    FERMENT("fermenter", JobKind.PROGRAM, Feature.FERMENT, heated = true);
+    FERMENT("fermenter", JobKind.PROGRAM, Feature.FERMENT, heated = true),
+    SLICER("trancheuse", JobKind.PROGRAM, Feature.SLICER);
 
     val label: String get() = feature.label
 
@@ -98,6 +99,7 @@ data class StepMachine(
         StepProgram.SOUS_VIDE -> SmartProgram.SOUS_VIDE
         StepProgram.SLOW_COOK -> SmartProgram.MIJOTER_BRASSE
         StepProgram.FERMENT -> SmartProgram.FERMENTER_BRASSE
+        StepProgram.SLICER -> SmartProgram.SLICER
         else -> null
     }
 
@@ -110,7 +112,7 @@ data class StepMachine(
             StepProgram.KNEAD -> JobKind.KNEAD.label + " " + SafetyPolicy.formatDuration(seconds * 1000L)
             StepProgram.STEAM -> JobKind.STEAM.label + " " + SafetyPolicy.formatDuration(seconds * 1000L)
             StepProgram.TOAST -> JobKind.TOAST.label + " " + SafetyPolicy.formatDuration(seconds * 1000L)
-            StepProgram.MIXER, StepProgram.SMOOTHIE, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT -> buildString {
+            StepProgram.MIXER, StepProgram.SMOOTHIE, StepProgram.SLICER, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT -> buildString {
                 append(program.label).append(' ').append(SafetyPolicy.formatDuration(seconds * 1000L))
                 val c = programCelsius ?: smartProgram?.takeIf { program.heated }?.targetCelsius ?: 0
                 if (c > 0) append(" · ").append(c).append(" °C")
@@ -139,6 +141,7 @@ data class StepMachine(
             StepProgram.TURBO -> null
             StepProgram.MIXER -> Programs.smartProgram(SmartProgram.MIXER, ms, label, hotBlendConfirmed)
             StepProgram.SMOOTHIE -> Programs.smartProgram(SmartProgram.SMOOTHIE, ms, label, hotBlendConfirmed)
+            StepProgram.SLICER -> Programs.smartProgram(SmartProgram.SLICER, ms, label, hotBlendConfirmed)
             StepProgram.SOUS_VIDE -> Programs.smartProgram(SmartProgram.SOUS_VIDE, ms, label, hotBlendConfirmed, programCelsius)
             StepProgram.SLOW_COOK -> Programs.smartMijoter(ms, label, programCelsius)
             StepProgram.FERMENT -> Programs.smartFermenter(ms, label, programCelsius)
@@ -518,7 +521,7 @@ fun StepMachine.toSetting(): Setting = Setting(
         StepProgram.TOAST -> Operation.TOAST
         StepProgram.TURBO -> Operation.TURBO
         // Programmes du Smart : réglage manuel indicatif (le programme envoie sa propre trame).
-        StepProgram.MIXER, StepProgram.SMOOTHIE, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT -> Operation.STANDARD
+        StepProgram.MIXER, StepProgram.SMOOTHIE, StepProgram.SLICER, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT -> Operation.STANDARD
     },
     speed, temperatureLevel, if (reverse) Direction.COUNTER_CLOCKWISE else Direction.CLOCKWISE,
 )

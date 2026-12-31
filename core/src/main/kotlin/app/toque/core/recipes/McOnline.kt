@@ -26,7 +26,7 @@ object McOnline {
     const val DEVICE = "MC2.0"
     const val PAGE_SIZE = 100
     /** Version de la lecture des fiches : à augmenter quand elle change, pour que la synchro les relise toutes. */
-    const val PARSER = 5
+    const val PARSER = 6
     /**
      * Version des règles qui excluent une recette du supplément Smart ([app.toque.core.robot.RecipeCompat],
      * [app.toque.core.recipes.StepMachine.violations], lecture stricte des étapes) : à augmenter quand
@@ -508,6 +508,8 @@ object McOnline {
             // Camybrith Cooking ; la température exacte (sous-vide, mijoter, fermenter) est gardée.
             mode == "puree" -> StepMachine(program = StepProgram.MIXER, seconds = seconds)
             mode == "smoothie" -> StepMachine(program = StepProgram.SMOOTHIE, seconds = seconds)
+            // L'accessoire à râper et émincer (15 recettes du Smart) : vitesse 5 fixe.
+            mode == "food_processor" -> StepMachine(program = StepProgram.SLICER, seconds = seconds)
             mode == "sous_vide" -> StepMachine(program = StepProgram.SOUS_VIDE, seconds = seconds, tempC = (st.int("temperature") ?: 0).coerceAtLeast(0))
             mode == "slow_cooking" -> StepMachine(program = StepProgram.SLOW_COOK, seconds = seconds, tempC = (st.int("temperature") ?: 0).coerceAtLeast(0))
             mode == "fermentation" -> StepMachine(program = StepProgram.FERMENT, seconds = seconds, tempC = (st.int("temperature") ?: 0).coerceAtLeast(0))

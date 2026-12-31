@@ -61,6 +61,13 @@ enum class SmartProgram(
     /** Chauffer l'eau (fonction 3, niveau 100 °C et 100 dans l'octet 12) : vitesse 1 inverse, 10 min (1 à 20 min). */
     KETTLE(3, 14, 100, 2, true, 10 * 60, 60, 20 * 60, "14-eau 19:31:24"),
 
+    /**
+     * Trancheuse-râpe (accessoire « Food Processor ») : vitesse 5, sens normal, sans chauffe, 30 s (1 s à 5 min).
+     * Pas de capture : lu dans le code de l'appli d'origine (`o7.b.d`, `y2.f0.d`, `b3.d1.h`). Fonction 1, tout le
+     * reste à 0 : la trame est celle, capturée, d'une cuisson manuelle à vitesse 5.
+     */
+    SLICER(1, 0, 0, 10, false, 30, 1, 5 * 60, "code o7.b.d"),
+
     // ------------------------------------------------------------------ étapes (capture 16)
 
     /** Mijoter (fonction 10, 90 °C) : brassage vitesse 1 inverse. 4 h (15 min à 8 h). */

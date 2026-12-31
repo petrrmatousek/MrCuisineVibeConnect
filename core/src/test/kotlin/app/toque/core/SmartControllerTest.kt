@@ -296,6 +296,25 @@ class SmartControllerTest {
         assertEquals(22 * 60, Programs.riceSeconds(Programs.Rice.JASMINE))
     }
 
+    /** Trancheuse-râpe : la trame, capturée, d'une cuisson manuelle à vitesse 5, sans chauffe et sans marche inverse. */
+    @Test fun slicerIsSentLikeManualSpeedFive() {
+        fun spec(s: Int) = Programs.smartProgram(app.toque.core.protocol.SmartProgram.SLICER, s * 1000L, "Trancheuse-râpe", true)
+        val (b, active) = run(spec(30), 35_000)
+        val c = active.first()
+        assertTrue(active.all { it.seq == c.seq })
+        assertEquals(listOf(Smart.FN_MANUAL, 10, 0, 0, 30), listOf(c.function, c.speedHalfSteps, if (c.reverse) 1 else 0, c.temperatureLevel, c.seconds))
+        assertEquals(0, b.last().function)
+        assertEquals(JobState.FINISHED.name, b.snap.jobState)
+        val manual = run(Programs.manual(5, 0, Direction.CLOCKWISE, 30_000).copy(hotBlendConfirmed = true), 20_000).second.last()
+        // La cuisson manuelle monte par paliers : comparée une fois à vitesse 5, hors durée.
+        fun fields(x: Smart.Command) = listOf(x.cmd, x.function, x.speedHalfSteps, x.reverse, x.temperatureLevel, x.celsius, x.unexpectedBytes)
+        assertEquals(fields(manual), fields(c))
+        // Cinq minutes au plus, comme l'appli d'origine.
+        assertFalse(SmartBench().ready().c.startJob(spec(5 * 60 + 10)).ok)
+        // Confirmation du contenu demandée comme pour toute vitesse élevée.
+        assertTrue(SmartBench().ready().c.startJob(spec(30).copy(hotBlendConfirmed = false)).has(app.toque.core.machine.SafetyPolicy.HOT_BLEND))
+    }
+
     @Test fun steamIsSentLikeTheOriginalApp() {
         val (_, active) = run(Programs.steam(60_000), 3_000)
         val c = active.first()

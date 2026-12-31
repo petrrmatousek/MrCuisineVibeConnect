@@ -760,7 +760,7 @@ class StepEditScreen(
                     { set(m.copy(seconds = (m.seconds + step).coerceAtMost(max))) }), Ui.lp(Ui.WRAP, Ui.WRAP, t = 6))
                 box.addView(Ui.text(c, StepSettings.hint(m.program), 16f, Ui.TEXT2).apply { setLineSpacing(0f, 1.15f) }, Ui.lp(t = 10))
             }
-            StepProgram.MIXER, StepProgram.SMOOTHIE, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT -> {
+            StepProgram.MIXER, StepProgram.SMOOTHIE, StepProgram.SLICER, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT -> {
                 // Bornes de l'appli d'origine du Smart pour ce programme.
                 val sp = StepSettings.smartProgram(m.program)!!
                 val step = StepSettings.kind(m.program).secondsStep

@@ -525,6 +525,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             StepProgram.SMOOTHIE -> Icon.Kind.DROP
             StepProgram.SOUS_VIDE -> Icon.Kind.THERMO
             StepProgram.FERMENT -> Icon.Kind.TIMER
+            StepProgram.SLICER -> Icon.Kind.GRATER
         }
         badge.addView(Icon(c, kindIcon, Ui.ACCENT_INK), Ui.flp(Ui.u(28), Ui.u(28), Gravity.CENTER))
         head.addView(badge, LinearLayout.LayoutParams(Ui.u(48), Ui.u(48)).apply { rightMargin = Ui.u(12) })
@@ -534,7 +535,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             StepProgram.STEAM -> JobKind.STEAM.label
             StepProgram.TOAST -> JobKind.TOAST.label
             StepProgram.TURBO -> JobKind.TURBO.label
-            StepProgram.MIXER, StepProgram.SMOOTHIE, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT -> m.program.label
+            StepProgram.MIXER, StepProgram.SMOOTHIE, StepProgram.SLICER, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT -> m.program.label
         }, 22f, Ui.TEXT, Ui.MEDIUM))
         // À vérifier : le titre le dit. Proposition : sans titre, la place va à ce que demande la
         // recette, au refus et au bouton.
