@@ -684,12 +684,12 @@ class KnobLightAndSettingsTest {
         fun name(card: ViewGroup) = (card.getChildAt(1) as TextView).text.toString()
 
         try {
-            for (robot in listOf(RobotProfiles.MC_CONNECT, RobotProfiles.MC_SMART)) {
+            RobotProfiles.MC_CONNECT.let { robot ->
                 app.prefs.robotId = robot.id
                 RobotProfiles.active = robot
                 activity.push(ProgramsScreen(activity))
                 idle(3)
-                shot(if (robot == RobotProfiles.MC_CONNECT) "94-programmes-connect-nettoyage" else "95-programmes-smart-nettoyage")
+                shot("94-programmes-connect-nettoyage")
                 assertTrue("${robot.id} : « Recette Lidl » sur la carte du nettoyage", visible("Recette Lidl").isNotEmpty())
                 val buttons = startButtons()
                 assertTrue("${robot.id} : ${buttons.size} programmes", buttons.size >= 5)
@@ -702,6 +702,20 @@ class KnobLightAndSettingsTest {
                 activity.home()
                 idle(2)
             }
+
+            // Smart : une grille ; le nettoyage a son écran, avec la recette Lidl et « Démarrer » en entier.
+            app.prefs.robotId = RobotProfiles.MC_SMART.id
+            RobotProfiles.active = RobotProfiles.MC_SMART
+            activity.push(ProgramsScreen.forCleaning(activity))
+            idle(3)
+            shot("95-programmes-smart-nettoyage")
+            assertTrue(visible("Recette Lidl").isNotEmpty())
+            val whole = android.graphics.Rect()
+            val go = startButtons().single()
+            assertTrue(go.getGlobalVisibleRect(whole))
+            assertEquals(go.height, whole.height())
+            activity.home()
+            idle(2)
 
             // Fin de recette : l'écran ouvert sur le nettoyage montre sa carte entière, « Démarrer » compris.
             app.prefs.robotId = RobotProfiles.MC_CONNECT.id

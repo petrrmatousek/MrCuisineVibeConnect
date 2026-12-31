@@ -19,11 +19,15 @@ import app.toque.core.robot.Feature
 import app.toque.core.robot.RobotProfiles
 import app.toque.ui.HoldButton
 import app.toque.ui.Icon
+import app.toque.ui.KnobFocus
 import app.toque.ui.MainActivity
 import app.toque.ui.Screen
+import app.toque.ui.TouchWatch
 import app.toque.ui.Ui
 
 /**
+ * Programmes automatiques. Smart : une grille de ronds, comme son appli d'origine ; chacun ouvre [ProgramScreen].
+ * Connect : une carte par programme, réglée et lancée sur place.
  * Programmes automatiques : pétrir, vapeur, rissoler (ceux de l'appli d'origine), nettoyage (+ Turbo).
  * Seulement ceux du robot choisi : le Smart a en plus ses propres programmes (mixer, sous-vide…).
  * [openOnCleaning] : ouvert sur le nettoyage (fin de recette) ; le programme part comme d'habitude, par « Démarrer » ou la molette.
@@ -31,12 +35,12 @@ import app.toque.ui.Ui
 class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(a) {
     override val title = tr("Programmes")
 
-    private data class Prog(
+    internal data class Prog(
         val feature: Feature, val icon: Icon.Kind, val name: String, val text: String,
         var seconds: Int, val min: Int, val max: Int, val step: Int,
         /** Température réglable (programmes du Smart à température exacte) : valeur, bornes ; 0 sinon. */
         var celsius: Int = 0, val minC: Int = 0, val maxC: Int = 0,
-        /** Choix de la carte (pâte, taille et cuisson des œufs) ; [onChoice] peut régler la durée. */
+        /** Choix de la carte (pâte, taille et cuisson des œufs, riz) ; [onChoice] peut régler la durée. */
         val choices: List<Choice> = emptyList(), val onChoice: (Prog) -> Unit = {},
         val make: (Long, Int) -> JobSpec,
     ) {
@@ -49,10 +53,8 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
         lateinit var plusIcon: Icon
     }
 
-    /** Un choix parmi quelques valeurs, réglé par − / + comme la température. */
-    private class Choice(val labels: List<String>, var index: Int = 0) {
-        var view: TextView? = null
-    }
+    /** Un choix parmi quelques valeurs, un bouton pour chacune ([ProgramScreen]). */
+    internal class Choice(val labels: List<String>, var index: Int = 0)
 
     private fun smart(f: Feature, icon: Icon.Kind, text: String, p: SmartProgram, default: Int, step: Int,
                       choices: List<Choice> = emptyList(), onChoice: (Prog) -> Unit = {},
@@ -65,12 +67,13 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
     private val dough = Choice(Programs.Dough.values().map { it.label })
     private val eggSize = Choice(Programs.EggSize.values().map { it.label })
     private val eggDoneness = Choice(Programs.EggDoneness.values().map { it.label })
+    private val rice = Choice(Programs.Rice.values().map { it.label })
 
     /** Smart : un seul nettoyage, au choix rinçage rapide, celui de Toque (réglable) ou long. */
     private val cleanKind = Choice(listOf(Feature.PREWASH.label, tr("Nettoyage normal"), Feature.LONG_CLEAN.label), 1)
 
     /** Durée affichée d'un nettoyage de l'appli d'origine, non réglable ; null pour tout le reste. */
-    private fun fixedSeconds(p: Prog): Int? = if (!isSmart || p.feature != Feature.CLEANING) null else when (cleanKind.index) {
+    internal fun fixedSeconds(p: Prog): Int? = if (!isSmart || p.feature != Feature.CLEANING) null else when (cleanKind.index) {
         0 -> 90
         2 -> Programs.LONG_CLEAN_WASH_S
         else -> null
@@ -78,47 +81,50 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
 
     private val all = listOf(
         // Smart : les trois pâtes de l'appli d'origine, 2 min (sa durée conseillée).
-        if (isSmart) Prog(Feature.KNEAD, Icon.Kind.KNEAD, JobKind.KNEAD.label,
+        if (isSmart) Prog(Feature.KNEAD, Icon.Kind.ROLLING_PIN, JobKind.KNEAD.label,
             tr("Ferme : pain, pâtes. Molle : pâte levée, brioche. Liquide : crêpes. 1 kg de farine au plus."),
             120, 30, 120, 5, choices = listOf(dough)) { ms, _ -> Programs.smartMalaxer(Programs.Dough.values()[dough.index], ms) }
-        else Prog(Feature.KNEAD, Icon.Kind.KNEAD, JobKind.KNEAD.label, tr("Pâtes à pain, pizza, brioche. Alterne sens inverse et normal à vitesse 4."),
+        else Prog(Feature.KNEAD, Icon.Kind.ROLLING_PIN, JobKind.KNEAD.label, tr("Pâtes à pain, pizza, brioche. Alterne sens inverse et normal à vitesse 4."),
             45, 30, 120, 5) { ms, _ -> Programs.knead(ms) },
-        Prog(Feature.STEAM, Icon.Kind.STEAM, JobKind.STEAM.label,
+        Prog(Feature.STEAM, Icon.Kind.STEAMER, JobKind.STEAM.label,
             if (isSmart) tr("Eau : 1 L avec les plateaux vapeur, 500 g avec le panier, et 150 g de plus par 10 min ajoutées.")
             else tr("Mettez au moins 500 g d'eau dans le bol. 120 °C, la lame reste immobile."),
             1200, 300, 3600, 60) { ms, _ -> Programs.steam(ms) },
-        Prog(Feature.TOAST, Icon.Kind.FLAME, JobKind.TOAST.label, tr("Dorer oignons, lardons, viandes à 130 °C, avec un brassage doux en sens inverse."),
+        Prog(Feature.TOAST, Icon.Kind.PAN, JobKind.TOAST.label, tr("Dorer oignons, lardons, viandes à 130 °C, avec un brassage doux en sens inverse."),
             420, 180, 840, 30) { ms, _ -> Programs.toast(ms) },
-        Prog(Feature.YOGURT, Icon.Kind.TIMER, Feature.YOGURT.label,
+        Prog(Feature.YOGURT, Icon.Kind.JAR, Feature.YOGURT.label,
             tr("Lait tiède ensemencé, couvercle fermé. Garde %d °C sans remuer : la lame reste immobile.", Programs.YOGURT_C),
             8 * 3600, 6 * 3600, Limits.MAX_MS_FERMENT.toInt() / 1000, 15 * 60) { ms, _ -> Programs.yogurt(ms) },
-        if (isSmart) Prog(Feature.CLEANING, Icon.Kind.DROP, tr("Nettoyage"),
+        if (isSmart) Prog(Feature.CLEANING, Icon.Kind.SPRAY, tr("Nettoyage"),
             tr("1 L d'eau chaude et une goutte de liquide vaisselle. Le nettoyage long chauffe d'abord l'eau à 40 °C."),
             90, 60, 180, 15, choices = listOf(cleanKind)) { ms, _ -> when (cleanKind.index) {
                 0 -> Programs.smartPrelavage(Feature.PREWASH.label)
                 2 -> Programs.smartNettoyageLong(Feature.LONG_CLEAN.label)
                 else -> Programs.clean(ms)
             } }
-        else Prog(Feature.CLEANING, Icon.Kind.DROP, tr("Nettoyage"), tr("1 L d'eau chaude et une goutte de liquide vaisselle. La vitesse monte de 4 à 10."),
+        else Prog(Feature.CLEANING, Icon.Kind.SPRAY, tr("Nettoyage"), tr("1 L d'eau chaude et une goutte de liquide vaisselle. La vitesse monte de 4 à 10."),
             90, 60, 180, 15) { ms, _ -> Programs.clean(ms) },
         // Programmes du Monsieur Cuisine Smart, avec les trames de son appli d'origine.
-        smart(Feature.MIXER, Icon.Kind.SPEED, tr("Purées, soupes mixées, compotes. Vitesse 8, sans chauffe."), SmartProgram.MIXER, 30, 10),
-        smart(Feature.SMOOTHIE, Icon.Kind.DROP, tr("Fruits et glace pilée. Vitesse 10, sans chauffe."), SmartProgram.SMOOTHIE, 60, 10),
-        if (isSmart) smart(Feature.EGGS, Icon.Kind.TIMER, tr("500 g d'eau froide, 6 œufs froids au plus dans le panier. Refroidissez-les ensuite à l'eau."),
+        smart(Feature.MIXER, Icon.Kind.BOWL, tr("Purées, soupes mixées, compotes. Vitesse 8, sans chauffe."), SmartProgram.MIXER, 30, 10),
+        smart(Feature.SMOOTHIE, Icon.Kind.GLASS, tr("Fruits et glace pilée. Vitesse 10, sans chauffe."), SmartProgram.SMOOTHIE, 60, 10),
+        if (isSmart) smart(Feature.EGGS, Icon.Kind.EGGS, tr("500 g d'eau froide, 6 œufs froids au plus dans le panier. Refroidissez-les ensuite à l'eau."),
             SmartProgram.EGGS, 8 * 60, 60, choices = listOf(eggSize, eggDoneness), onChoice = { p ->
                 p.seconds = Programs.eggSeconds(Programs.EggSize.values()[eggSize.index], Programs.EggDoneness.values()[eggDoneness.index])
             })
-        else smart(Feature.EGGS, Icon.Kind.TIMER, tr("Œufs dans le panier vapeur, eau dans le bol. La durée fait la cuisson."), SmartProgram.EGGS, 8 * 60, 60),
-        smart(Feature.SOUS_VIDE, Icon.Kind.THERMO, tr("Bain d'eau à température précise, sachets fermés. Brassage doux."), SmartProgram.SOUS_VIDE, 3600, 15 * 60),
+        else smart(Feature.EGGS, Icon.Kind.EGGS, tr("Œufs dans le panier vapeur, eau dans le bol. La durée fait la cuisson."), SmartProgram.EGGS, 8 * 60, 60),
+        smart(Feature.SOUS_VIDE, Icon.Kind.WATER_BATH, tr("Bain d'eau à température précise, sachets fermés. Brassage doux."), SmartProgram.SOUS_VIDE, 3600, 15 * 60),
         smart(Feature.SLOW_COOK, Icon.Kind.POT, tr("Cuisson lente : brasse 30 s toutes les 2 min 30 pendant 10 min, puis sans remuer."),
             SmartProgram.MIJOTER_BRASSE, 2 * 3600, 15 * 60) { ms, c -> Programs.smartMijoter(ms, Feature.SLOW_COOK.label, c.takeIf { it > 0 }) },
-        smart(Feature.FERMENT, Icon.Kind.TIMER, tr("Yaourts, pâtes levées : brasse 5 min, puis garde la température."),
+        smart(Feature.FERMENT, Icon.Kind.RISING, tr("Yaourts, pâtes levées : brasse 5 min, puis garde la température."),
             SmartProgram.FERMENTER_BRASSE, 8 * 3600, 30 * 60) { ms, c -> Programs.smartFermenter(ms, Feature.FERMENT.label, c.takeIf { it > 0 }) },
-        smart(Feature.RICE, Icon.Kind.POT, if (isSmart) tr("200 g de riz étuvé dans le panier, 1,5 L d'eau froide versée dessus, une pincée de sel.")
-            else tr("Riz à 100 °C en remuant doucement en sens inverse."), SmartProgram.RICE, 30 * 60, 60),
-        if (isSmart) smart(Feature.KETTLE, Icon.Kind.THERMO, tr("Chauffe l'eau et s'arrête dès qu'elle bout, au plus tard à la fin de la durée."),
+        if (isSmart) smart(Feature.RICE, Icon.Kind.RICE, tr("200 g de riz dans le panier, 1,5 L d'eau froide versée dessus, une pincée de sel. Durée : celle du paquet + 10 min."),
+            SmartProgram.RICE, Programs.riceSeconds(Programs.Rice.PARBOILED), 60, choices = listOf(rice), onChoice = { p ->
+                p.seconds = Programs.riceSeconds(Programs.Rice.values()[rice.index])
+            })
+        else smart(Feature.RICE, Icon.Kind.RICE, tr("Riz à 100 °C en remuant doucement en sens inverse."), SmartProgram.RICE, 30 * 60, 60),
+        if (isSmart) smart(Feature.KETTLE, Icon.Kind.KETTLE, tr("Chauffe l'eau et s'arrête dès qu'elle bout, au plus tard à la fin de la durée."),
             SmartProgram.KETTLE, 10 * 60, 60) { ms, _ -> Programs.smartKettle(ms, Feature.KETTLE.label) }
-        else smart(Feature.KETTLE, Icon.Kind.THERMO, tr("Chauffe l'eau à 100 °C en remuant doucement."), SmartProgram.KETTLE, 10 * 60, 60),
+        else smart(Feature.KETTLE, Icon.Kind.KETTLE, tr("Chauffe l'eau à 100 °C en remuant doucement."), SmartProgram.KETTLE, 10 * 60, 60),
     )
     private val isConnect = RobotProfiles.active == RobotProfiles.MC_CONNECT
     private val progs = run {
@@ -161,6 +167,26 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
     private lateinit var presetArea: FrameLayout
 
     companion object {
+        /** Hauteur minimale d'une ligne de la grille du Smart : le rond, le nom et un peu d'air. */
+        private const val TILE_MIN = 128
+
+        /** L'écran du nettoyage, ouvert en fin de recette. */
+        fun forCleaning(a: MainActivity): Screen {
+            val programs = ProgramsScreen(a, openOnCleaning = true)
+            val p = programs.progs.firstOrNull { it.feature == Feature.CLEANING }
+            return if (programs.isSmart && p != null) ProgramScreen(a, programs, p) else programs
+        }
+
+        /** Le rond d'un programme, de la couleur choisie comme ceux de l'accueil. */
+        internal fun badge(c: android.content.Context, icon: Icon.Kind, size: Int, iconSize: Int): View {
+            val b = FrameLayout(c)
+            val raised = Ui.theme.raisedControls
+            b.background = if (raised) Ui.reliefSurface(size / 2f) else Ui.round(Ui.ACCENT, size / 2f)
+            b.addView(Icon(c, icon, if (raised) { if (Ui.light) Ui.TEXT2 else Ui.ACCENT_INK } else Ui.ON_ACCENT),
+                Ui.flp(Ui.u(iconSize), Ui.u(iconSize), Gravity.CENTER))
+            return b
+        }
+
         /** Programmes de l'écran, dans son ordre, pour le robot choisi (Réglages › Cuisson). */
         private val ORDER = listOf(
             Feature.KNEAD, Feature.STEAM, Feature.TOAST, Feature.YOGURT, Feature.CLEANING, Feature.MIXER,
@@ -191,7 +217,64 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
         }
     }
 
-    override fun build(): View {
+    override fun build(): View = if (isSmart) buildGrid() else buildCards()
+
+    // ------------------------------------------------------------------ Smart : la grille
+
+    private lateinit var grid: KnobFocus
+    private val tiles = ArrayList<View>()
+
+    private fun buildGrid(): View {
+        val root = Ui.vertical(c)
+        root.setPadding(Ui.u(24), Ui.u(8), Ui.u(24), Ui.u(20))
+        val columns = if (progs.size > 12) 5 else 4
+        val rows = Ui.vertical(c)
+        for (from in progs.indices step columns) {
+            val row = Ui.horizontal(c, Gravity.CENTER)
+            for (i in from until from + columns) {
+                val t = progs.getOrNull(i)?.let { tile(it) }
+                if (t != null) tiles += t
+                row.addView(t ?: View(c), LinearLayout.LayoutParams(0, if (t != null) Ui.MATCH else 1, 1f).apply {
+                    if (i > from) leftMargin = Ui.u(10)
+                })
+            }
+            row.minimumHeight = Ui.u(TILE_MIN)
+            rows.addView(row, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
+        }
+        // Toute la grille tient à l'écran ; elle défile quand la barre machine prend de la hauteur.
+        val scroll = Ui.scroll(c, rows)
+        scroll.isFillViewport = true
+        root.addView(scroll, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
+        root.addView(bottomRow(), Ui.lp(t = 12))
+        grid = KnobFocus(root, object : KnobFocus.Slots {
+            override val size get() = tiles.size
+            override fun start() = 0
+            override fun usable(i: Int) = true
+            override fun mark(i: Int, on: Boolean) {
+                KnobFocus.frame(tiles[i], on, 26f)
+                if (on) tiles[i].requestRectangleOnScreen(android.graphics.Rect(0, 0, tiles[i].width, tiles[i].height), true)
+            }
+            override fun activate(i: Int) = open(progs[i])
+        })
+        return TouchWatch(c) { grid.hide() }.apply { addView(root, Ui.flp()) }
+    }
+
+    private fun tile(p: Prog): View {
+        val t = Ui.vertical(c, Gravity.CENTER)
+        t.background = Ui.pressable(Ui.round(0, 26f), 26f)
+        t.addView(badge(c, p.icon, 86, 56), LinearLayout.LayoutParams(Ui.u(86), Ui.u(86)))
+        t.addView(Ui.fitText(c, 19f, 13f, Ui.TEXT, Ui.MEDIUM).apply { text = p.name; gravity = Gravity.CENTER }, Ui.lp(Ui.MATCH, Ui.u(26), t = 8))
+        t.contentDescription = p.name
+        t.isClickable = true
+        t.setOnClickListener { open(p) }
+        return t
+    }
+
+    private fun open(p: Prog) = a.push(ProgramScreen(a, this, p))
+
+    // ------------------------------------------------------------------ Connect : les cartes
+
+    private fun buildCards(): View {
         val root = Ui.vertical(c)
         root.setPadding(Ui.u(24), Ui.u(8), Ui.u(24), Ui.u(20))
         // 4 cartes par ligne. Jusqu'à 4 programmes, une ligne sur toute la hauteur ; au-delà (le Connect depuis
@@ -261,16 +344,6 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
                     .apply { setPadding(0, 0, 0, 0) }, Ui.lp(Ui.u(48), Ui.WRAP))
                 card.addView(t, Ui.lp(t = 8))
             }
-            for (ch in p.choices) {
-                val line = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
-                line.addView(Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.MINUS, height = 48) { selected = i; focusedIndex = i; choose(p, ch, -1) }
-                    .apply { setPadding(0, 0, 0, 0) }, Ui.lp(Ui.u(48), Ui.WRAP))
-                ch.view = Ui.fitText(c, 19f, 12f, Ui.TEXT).apply { gravity = Gravity.CENTER }
-                line.addView(ch.view, LinearLayout.LayoutParams(0, Ui.u(40), 1f))
-                line.addView(Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.PLUS, height = 48) { selected = i; focusedIndex = i; choose(p, ch, 1) }
-                    .apply { setPadding(0, 0, 0, 0) }, Ui.lp(Ui.u(48), Ui.WRAP))
-                card.addView(line, Ui.lp(t = 8))
-            }
             p.start = Ui.button(c, tr("Démarrer"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 66) {
                 selected = i
                 a.startJob(buildSpec(p))
@@ -301,6 +374,13 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
             root.addView(row, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
         }
 
+        root.addView(bottomRow(), Ui.lp(t = 16))
+        refresh()
+        return root
+    }
+
+    /** Les réglages gardés et le Turbo, sous les programmes. */
+    private fun bottomRow(): View {
         val bottom = Ui.horizontal(c)
         presetArea = FrameLayout(c)
         bottom.addView(presetArea, LinearLayout.LayoutParams(0, Ui.u(64), 1f).apply { rightMargin = Ui.u(16) })
@@ -308,9 +388,7 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
             a.turboDown(app.toque.core.machine.Accessory.BLADE)
         }, onUp = { a.machine.turboUp() })
         bottom.addView(turbo, Ui.lp(Ui.WRAP, Ui.u(64)))
-        root.addView(bottom, Ui.lp(t = 16))
-        refresh()
-        return root
+        return bottom
     }
 
     /** Retour de la cuisson manuelle : un réglage a pu être gardé, renommé ou supprimé. */
@@ -347,6 +425,9 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
         }, Ui.flp())
     }
 
+    /** La recette de rinçage du catalogue Lidl, pour le nettoyage, quand elle est synchronisée. */
+    internal fun rinseRecipeFor(p: Prog): String? = if (p.feature == Feature.CLEANING) rinseRecipe() else null
+
     private fun rinseRecipe(): String? =
         a.app.recipes.index.entries.firstOrNull { Programs.isRinseRecipe(it.title) }?.id
 
@@ -354,12 +435,20 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
         RobotProfiles.active.capabilities.temperaturesC.filter { it in p.minC..p.maxC }
 
     private fun bump(p: Prog, dir: Int) {
-        if (fixedSeconds(p) != null) return refresh()
-        p.seconds = (p.seconds + dir * p.step).coerceIn(p.min, p.max)
+        step(p, dir)
         refresh()
     }
 
     private fun bumpTemp(p: Prog, dir: Int) {
+        stepTemp(p, dir)
+        refresh()
+    }
+
+    internal fun step(p: Prog, dir: Int) {
+        if (fixedSeconds(p) == null) p.seconds = (p.seconds + dir * p.step).coerceIn(p.min, p.max)
+    }
+
+    internal fun stepTemp(p: Prog, dir: Int) {
         val temps = allowedTemps(p)
         if (temps.isNotEmpty()) {
             val idx = temps.indexOf(p.celsius).let { if (it >= 0) it else 0 }
@@ -367,33 +456,37 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
         } else {
             p.celsius = (p.celsius + dir).coerceIn(p.minC, p.maxC)
         }
-        refresh()
     }
 
-    private fun choose(p: Prog, ch: Choice, dir: Int) {
-        ch.index = (ch.index + dir).coerceIn(0, ch.labels.lastIndex)
+    internal fun pick(p: Prog, ch: Choice, index: Int) {
+        ch.index = index
         p.onChoice(p)
-        refresh()
     }
 
-    private fun buildSpec(p: Prog): JobSpec {
+    /** La durée affichée et son unité. */
+    internal fun timeText(p: Prog): Pair<String, String> {
+        val fixed = fixedSeconds(p)
+        val s = fixed ?: p.seconds
+        val value = when {
+            s < 60 -> s.toString()
+            s >= 3600 -> String.format("%d:%02d", s / 3600, s / 60 % 60)
+            s % 60 == 0 -> (s / 60).toString()
+            else -> String.format("%d:%02d", s / 60, s % 60)
+        }
+        return value to if (fixed == Programs.LONG_CLEAN_WASH_S) tr("+ chauffe") else if (s < 60) "s" else if (s >= 3600) "h" else "min"
+    }
+
+    internal fun buildSpec(p: Prog): JobSpec {
         val raw = p.make(p.seconds * 1000L, p.celsius)
         return if (isConnect) ConnectPrograms.forConnect(raw) else raw
     }
 
     private fun refresh() {
         for ((i, p) in progs.withIndex()) {
-            val fixed = fixedSeconds(p)
-            val s = fixed ?: p.seconds
-            p.value.text = when {
-                s < 60 -> s.toString()
-                s >= 3600 -> String.format("%d:%02d", s / 3600, s / 60 % 60)
-                s % 60 == 0 -> (s / 60).toString()
-                else -> String.format("%d:%02d", s / 60, s % 60)
-            }
-            p.unit.text = if (fixed == Programs.LONG_CLEAN_WASH_S) tr("+ chauffe") else if (s < 60) "s" else if (s >= 3600) "h" else "min"
+            val (value, unit) = timeText(p)
+            p.value.text = value
+            p.unit.text = unit
             p.temp?.text = "${p.celsius} °C"
-            for (ch in p.choices) ch.view?.text = ch.labels[ch.index]
             val isFocused = (i == focusedIndex)
             val isSelected = (i == selected)
             val isEditing = isSelected && editing
@@ -407,19 +500,22 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
             p.value.setTextColor(if (isEditing) Ui.ACCENT_INK else Ui.TEXT)
             p.unit.setTextColor(if (isEditing) Ui.ACCENT_INK else Ui.TEXT2)
             val btnFg = if (isEditing) Ui.ACCENT_INK else Ui.TEXT
-            // Durée fixe : − et + de la durée grisés, ils ne changent rien.
-            p.minusIcon.color = if (fixed != null) Ui.STROKE else btnFg
-            p.plusIcon.color = if (fixed != null) Ui.STROKE else btnFg
+            p.minusIcon.color = btnFg
+            p.plusIcon.color = btnFg
         }
     }
 
     override fun onSnapshot(s: Snapshot) {
-        for (p in progs) Ui.setButtonEnabled(p.start, !s.busy)
+        if (!isSmart) for (p in progs) Ui.setButtonEnabled(p.start, !s.busy)
         turbo.isEnabled = !s.busy || s.turboActive
         turbo.alpha = if (turbo.isEnabled) 1f else 0.35f
     }
 
     override fun onKnob(delta: Int): Boolean {
+        if (isSmart) {
+            grid.turn(delta)
+            return true
+        }
         if (editing) {
             bump(progs[selected], delta)
         } else {
@@ -447,7 +543,11 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
         if (s.busy) {
             a.machine.pause { a.refusal(it) }
             editing = false
-            refresh()
+            if (!isSmart) refresh()
+            return true
+        }
+        if (isSmart) {
+            grid.press()
             return true
         }
         if (editing) {
@@ -463,6 +563,7 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
     override val wantsKnobLongPress: Boolean get() = true
 
     override fun onKnobDoubleClick(): Boolean {
+        if (isSmart) return false
         if (!a.snapshot.busy) {
             selected = focusedIndex
             launchSelected()

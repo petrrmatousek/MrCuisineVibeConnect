@@ -282,6 +282,20 @@ class SmartControllerTest {
         assertEquals(18 * 60, Programs.eggSeconds(Programs.EggSize.LARGE, Programs.EggDoneness.HARD))
     }
 
+    @Test fun riceTimesFollowThePacketAndFitTheProgram() {
+        val p = app.toque.core.protocol.SmartProgram.RICE
+        assertEquals("riz étuvé : la durée de l'appli d'origine", p.defaultS, Programs.riceSeconds(Programs.Rice.PARBOILED))
+        for (r in Programs.Rice.values()) {
+            val s = Programs.riceSeconds(r)
+            assertTrue("$r", s in p.minS..p.maxS)
+            // Seule la durée change : la trame est celle de l'appli d'origine.
+            val phase = Programs.smartProgram(p, s * 1000L, "Riz").phases.single()
+            assertEquals(Programs.smartProgram(p, p.defaultS * 1000L, "Riz").phases.single().setting, phase.setting)
+            assertEquals(s * 1000L, phase.durationMs)
+        }
+        assertEquals(22 * 60, Programs.riceSeconds(Programs.Rice.JASMINE))
+    }
+
     @Test fun steamIsSentLikeTheOriginalApp() {
         val (_, active) = run(Programs.steam(60_000), 3_000)
         val c = active.first()

@@ -662,6 +662,25 @@ object Programs {
         EggSize.LARGE -> intArrayOf(11, 13, 18)
     }[doneness.ordinal]
 
+    /** Riz cuit dans le panier du Smart ; [packetMin] : durée habituelle sur le paquet, en minutes. */
+    enum class Rice(private val key: String, val packetMin: Int) {
+        PARBOILED(trKey("Étuvé (parboiled)"), 20), LONG(trKey("Long blanc"), 15), BASMATI(trKey("Basmati"), 12),
+        JASMINE(trKey("Jasmin"), 12), SUSHI(trKey("Sushi"), 12),
+        BASMATI_WILD(trKey("Basmati et sauvage"), 18), BROWN(trKey("Complet"), 30);
+
+        val label: String get() = tr(key)
+    }
+
+    /** Ce qu'ajoute la chauffe de 1,5 L d'eau froide à la durée du paquet. */
+    private const val RICE_HEATING_MIN = 10
+
+    /**
+     * Durée de « Cuire du riz » en secondes, pour 200 g de riz et 1,5 L d'eau froide. L'appli d'origine ne
+     * connaît que le riz étuvé : 30 min, comme la recette Lidl « Riz cuit » (paquet : 20 min). Les autres
+     * suivent la même règle, paquet + 10 min. Seule la durée change ; la trame reste [SmartProgram.RICE].
+     */
+    fun riceSeconds(rice: Rice): Int = 60 * (rice.packetMin + RICE_HEATING_MIN)
+
     /**
      * Monsieur Cuisine Smart : pétrin, vapeur et rissolage tels que l'appli d'origine les envoie
      * (codes de fonction 5, 3 et 4, captures du 2026-11-20 et du 2026-11-21) :

@@ -29,6 +29,7 @@ import app.toque.ui.MainActivity
 import app.toque.ui.Ui
 import app.toque.ui.screens.CookScreen
 import app.toque.ui.screens.ManualScreen
+import app.toque.ui.screens.ProgramScreen
 import app.toque.ui.screens.ProgramsScreen
 import app.toque.ui.screens.RecipeDoneScreen
 import app.toque.ui.screens.SettingsScreen
@@ -275,25 +276,108 @@ class PresetsAndKeepWarmTest {
         idle(5)
     }
 
-    /** Smart : une seule carte de nettoyage ; le long montre son brassage, pas les 15 min de chauffe au plus. */
-    @Test fun oneCleaningCardWithThreeKinds() {
+    /** Smart : un seul nettoyage ; le long montre son brassage, pas les 15 min de chauffe au plus. */
+    @Test fun oneCleaningWithThreeKinds() {
         start()
-        activity.push(ProgramsScreen(activity, openOnCleaning = true))
+        activity.push(ProgramsScreen(activity))
         layout()
         assertEquals(1, texts("Nettoyage").size)
         assertTrue(texts("Prélaver").isEmpty() && texts("Nettoyage long").isEmpty())
-        shot("nettoyage-1-normal")
-        val line = texts("Nettoyage normal").single().parent as ViewGroup
-        line.getChildAt(2).performClick()
+        activity.home()
+        // Fin de recette : son écran s'ouvre tout de suite, même masqué dans la grille.
+        app.prefs.hiddenPrograms = setOf("CLEANING")
+        activity.push(ProgramsScreen.forCleaning(activity))
         layout()
-        assertEquals(1, texts("Nettoyage long").size)
+        assertTrue(activity.current is ProgramScreen)
+        assertTrue(texts("Nettoyage normal").single().isSelected)
+        shot("nettoyage-1-normal")
+        press(button("Nettoyage long"))
         assertEquals(1, texts("2:15").size)
         assertEquals(1, texts("+ chauffe").size)
+        assertFalse("durée fixe", described("+").isEnabled)
         assertTrue(texts("17:15").isEmpty())
         shot("nettoyage-2-long")
-        line.getChildAt(0).performClick()
-        line.getChildAt(0).performClick()
+        press(button("Prélaver"))
+        assertEquals(1, texts("1:30").size)
+        press(button("Nettoyage normal"))
+        press(described("+"))
+        assertEquals(1, texts("1:45").size)
+        app.prefs.hiddenPrograms = emptySet()
+        assertFalse(app.machine.snapshot.busy)
+    }
+
+    private fun described(d: String): View = all(decor, View::class.java).single { it.isShown && it.contentDescription == d }
+
+    /** Smart : chaque sorte de riz règle la durée, qui reste réglable ; rien ne part sans « Démarrer ». */
+    @Test fun theKindOfRiceSetsTheTime() {
+        start()
+        activity.push(ProgramsScreen(activity))
         layout()
-        assertEquals(1, texts("Prélaver").size)
+        shot("programmes-grille")
+        press(button("Cuire du riz"))
+        assertTrue(activity.current is ProgramScreen)
+        shot("programme-riz")
+        for ((kind, minutes) in listOf("Étuvé (parboiled)" to 30, "Long blanc" to 25, "Basmati" to 22, "Jasmin" to 22,
+            "Sushi" to 22, "Basmati et sauvage" to 28, "Complet" to 40)) {
+            press(button(kind))
+            assertTrue(kind, texts(kind).single().isSelected)
+            assertEquals(kind, 1, texts("$minutes").size)
+        }
+        press(button("Basmati"))
+        press(described("+"))
+        assertEquals(1, texts("23").size)
+        assertFalse(app.machine.snapshot.busy)
+        press(button("Démarrer"))
+        waitFor("cuisson") { app.machine.snapshot.jobActive }
+        assertEquals(23 * 60_000L, app.machine.snapshot.totalMs)
+        shot("programme-riz-en-cours")
+    }
+
+    /** Toute la grille se voit d'un coup, et chaque écran de programme montre « Démarrer » en entier. */
+    @Test fun everyProgramOpensWithItsStartInSight() {
+        start()
+        val grid = ProgramsScreen(activity)
+        activity.push(grid)
+        layout()
+        val names = ProgramsScreen.features().map { it.label }
+        val seen = android.graphics.Rect()
+        for (n in names) {
+            val t = described(n)
+            assertTrue(n, t.getGlobalVisibleRect(seen))
+            assertEquals("$n coupé", t.height, seen.height())
+        }
+        for (n in names) {
+            press(described(n))
+            val go = button("Démarrer")
+            assertTrue(n, go.getGlobalVisibleRect(seen))
+            assertEquals("$n : « Démarrer » coupé", go.height, seen.height())
+            shot("programme-" + n.lowercase().replace(Regex("[^a-z]+"), "-"))
+            activity.back()
+            layout()
+            assertTrue(activity.current === grid)
+        }
+    }
+
+    /** Molette : tourner choisit, appuyer ouvre ; un double appui n'a rien lancé, l'appui suivant démarre. */
+    @Test fun theKnobOpensThenStarts() {
+        start()
+        val grid = ProgramsScreen(activity)
+        activity.push(grid)
+        layout()
+        grid.onKnob(1)
+        grid.onKnob(1)
+        grid.onKnobPress()
+        layout()
+        val open = activity.current
+        assertTrue(open is ProgramScreen)
+        open!!.onKnobPress()
+        layout()
+        assertFalse("double appui", app.machine.snapshot.busy)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700))
+        open.onKnobPress()
+        waitFor("démarré") { app.machine.snapshot.jobActive }
+        open.onKnobLongPress()
+        layout()
+        assertTrue(activity.current === grid)
     }
 }

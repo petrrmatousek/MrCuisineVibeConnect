@@ -43,7 +43,7 @@ class RecipeDoneScreen(a: MainActivity, private val recipeId: String, override v
         val cardW = Ui.u(if (warm == null) 380 else 308)
         if (warm != null) cards.addView(warm, LinearLayout.LayoutParams(cardW, Ui.MATCH).apply { rightMargin = Ui.u(16) })
         val clean = card(Icon.Kind.DROP, tr("Nettoyer le bol"), tr("Ouvre le programme Nettoyage : 1 L d'eau chaude et une goutte de liquide vaisselle.")) {
-            a.replace(ProgramsScreen(a, openOnCleaning = true))
+            a.replace(ProgramsScreen.forCleaning(a))
         }
         cards.addView(clean, LinearLayout.LayoutParams(cardW, Ui.MATCH).apply { rightMargin = Ui.u(16) })
         val note = a.app.recipes.adjustmentsOf(recipeId).note
@@ -58,7 +58,7 @@ class RecipeDoneScreen(a: MainActivity, private val recipeId: String, override v
         root.addView(finish, Ui.lp(Ui.u(220), Ui.WRAP))
         actions += finish to { a.back() }
         if (warm != null) actions += warm to { a.keepWarm() }
-        actions += clean to { a.replace(ProgramsScreen(a, openOnCleaning = true)) }
+        actions += clean to { a.replace(ProgramsScreen.forCleaning(a)) }
         if (canNote) actions += noteCard to { openNote() }
         highlight()
         return root

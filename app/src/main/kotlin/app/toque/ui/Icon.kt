@@ -14,6 +14,8 @@ class Icon(context: Context, var kind: Kind, color: Int) : View(context) {
         SETTINGS, PLUS, MINUS, CHECK, CLOSE, KNEAD, STEAM, FLAME, BOLT, SYNC, LID, WARNING, HOME, WHISK,
         CHEVRON, LINK, INFO, POT, TIMER, DROP, EDIT, TRASH, PEOPLE, DOWNLOAD, UPLOAD, GLOBE, BELL,
         PHONE, WARNING_FILLED, SCREEN, KNOB, KEYBOARD_HIDE, COFFEE, FILTER, SORT, MIC, CALENDAR, CART, SPLIT,
+        /** Programmes : ce qu'on prépare plutôt qu'un symbole. */
+        ROLLING_PIN, STEAMER, PAN, JAR, SPRAY, BOWL, GLASS, EGGS, WATER_BATH, RISING, RICE, KETTLE,
     }
 
     init {
@@ -286,6 +288,102 @@ class Icon(context: Context, var kind: Kind, color: Int) : View(context) {
                 canvas.drawPath(p, stroke)
                 canvas.drawCircle(9.5f, 19.5f, 1.4f, fill); canvas.drawCircle(17.5f, 19.5f, 1.4f, fill)
             }
+            // Rouleau au-dessus d'une boule de pâte.
+            Kind.ROLLING_PIN -> {
+                canvas.save(); canvas.rotate(-22f, 12f, 7.5f)
+                rect.set(5.3f, 4.7f, 18.7f, 10.3f); canvas.drawRoundRect(rect, 1.8f, 1.8f, stroke)
+                canvas.drawLine(1.8f, 7.5f, 5.3f, 7.5f, stroke); canvas.drawLine(18.7f, 7.5f, 22.2f, 7.5f, stroke)
+                canvas.restore()
+                p.moveTo(3f, 21f); p.cubicTo(2.6f, 17f, 5.5f, 14.8f, 8.5f, 15.4f); p.cubicTo(10.5f, 12.9f, 15f, 12.8f, 16.5f, 14.8f)
+                p.cubicTo(19.8f, 14.4f, 21.6f, 17.5f, 21f, 21f); p.close(); canvas.drawPath(p, stroke)
+                canvas.drawLine(9f, 18.2f, 11f, 17.4f, stroke); canvas.drawLine(13.8f, 18f, 15.6f, 17.6f, stroke)
+            }
+            // Casserole, couvercle et vapeur.
+            Kind.STEAMER -> {
+                p.moveTo(4.5f, 13.5f); p.lineTo(5.3f, 18.5f); p.cubicTo(5.5f, 20f, 6.3f, 20.8f, 7.8f, 20.8f); p.lineTo(16.2f, 20.8f)
+                p.cubicTo(17.7f, 20.8f, 18.5f, 20f, 18.7f, 18.5f); p.lineTo(19.5f, 13.5f); canvas.drawPath(p, stroke)
+                canvas.drawLine(2.5f, 13.5f, 21.5f, 13.5f, stroke)
+                for (x in STEAM_X) {
+                    p.reset(); p.moveTo(x, 10.5f); p.cubicTo(x - 1.8f, 8.3f, x + 1.8f, 6.2f, x, 3.5f); canvas.drawPath(p, stroke)
+                }
+            }
+            // Poêle sur une flamme.
+            Kind.PAN -> {
+                p.moveTo(2.5f, 8.5f); p.lineTo(15f, 8.5f); p.lineTo(14f, 12f); p.cubicTo(13.7f, 13f, 13f, 13.5f, 12f, 13.5f); p.lineTo(5.5f, 13.5f)
+                p.cubicTo(4.5f, 13.5f, 3.8f, 13f, 3.5f, 12f); p.close(); canvas.drawPath(p, stroke)
+                canvas.drawLine(15f, 8.8f, 22f, 6.8f, stroke)
+                for (x in PAN_FLAMES) {
+                    p.reset(); p.moveTo(x, 16f); p.cubicTo(x + 2.4f, 18.4f, x + 1.8f, 21.3f, x, 21.3f); p.cubicTo(x - 1.8f, 21.3f, x - 2.4f, 18.4f, x, 16f); p.close()
+                    canvas.drawPath(p, stroke)
+                }
+                canvas.drawLine(6f, 5.5f, 6.8f, 3.5f, stroke); canvas.drawLine(10.5f, 5.5f, 11.3f, 3.5f, stroke)
+            }
+            // Pot de yaourt et son couvercle.
+            Kind.JAR -> {
+                rect.set(6f, 3f, 18f, 6.5f); canvas.drawRoundRect(rect, 1.2f, 1.2f, stroke)
+                p.moveTo(7f, 6.5f); p.cubicTo(5.5f, 8f, 5f, 9f, 5f, 11f); p.lineTo(5f, 18.5f); p.cubicTo(5f, 20.3f, 6f, 21.3f, 7.8f, 21.3f); p.lineTo(16.2f, 21.3f)
+                p.cubicTo(18f, 21.3f, 19f, 20.3f, 19f, 18.5f); p.lineTo(19f, 11f); p.cubicTo(19f, 9f, 18.5f, 8f, 17f, 6.5f); canvas.drawPath(p, stroke)
+                p.reset(); p.moveTo(5f, 13f); p.cubicTo(8f, 11f, 10f, 15f, 13f, 13f); p.cubicTo(15f, 11.7f, 17f, 12f, 19f, 13f); canvas.drawPath(p, stroke)
+            }
+            // Flacon pulvérisateur.
+            Kind.SPRAY -> {
+                p.moveTo(9f, 9.5f); p.lineTo(9f, 6.5f); p.lineTo(8f, 3f); p.lineTo(16f, 3f); p.cubicTo(17.5f, 3f, 18f, 4.5f, 18f, 6.5f); p.lineTo(13f, 6.5f); p.lineTo(13f, 9.5f)
+                canvas.drawPath(p, stroke); canvas.drawLine(15f, 6.5f, 16.5f, 9.5f, stroke)
+                p.reset(); p.moveTo(9f, 9.5f); p.lineTo(13f, 9.5f); p.cubicTo(15.5f, 11f, 16f, 12.5f, 16f, 14.5f); p.lineTo(16f, 19.5f); p.cubicTo(16f, 20.7f, 15.3f, 21.3f, 14.2f, 21.3f)
+                p.lineTo(7.8f, 21.3f); p.cubicTo(6.7f, 21.3f, 6f, 20.7f, 6f, 19.5f); p.lineTo(6f, 14.5f); p.cubicTo(6f, 12.5f, 6.5f, 11f, 9f, 9.5f); canvas.drawPath(p, stroke)
+                canvas.drawLine(6f, 15.5f, 16f, 15.5f, stroke)
+                canvas.drawCircle(4.5f, 3f, 0.9f, fill); canvas.drawCircle(3.8f, 6.3f, 0.9f, fill)
+            }
+            // Bol de purée et cuillère.
+            Kind.BOWL -> {
+                p.moveTo(2.5f, 12.5f); p.lineTo(18.5f, 12.5f); p.cubicTo(18.5f, 17f, 15.5f, 20f, 10.5f, 20f); p.cubicTo(5.5f, 20f, 2.5f, 17f, 2.5f, 12.5f); p.close(); canvas.drawPath(p, stroke)
+                p.reset(); p.moveTo(4.5f, 12.5f); p.cubicTo(4f, 9.5f, 7f, 8.5f, 8f, 9.5f); p.cubicTo(8.5f, 6.5f, 12.8f, 6.8f, 13f, 9.3f); p.cubicTo(15.5f, 8.8f, 16.8f, 10.5f, 16.3f, 12.5f); canvas.drawPath(p, stroke)
+                rect.set(18.3f, 2.8f, 22f, 8f); canvas.drawOval(rect, stroke); canvas.drawLine(20.2f, 8f, 20.2f, 20f, stroke)
+            }
+            // Verre à paille.
+            Kind.GLASS -> {
+                p.moveTo(5.5f, 8f); p.lineTo(7f, 20f); p.cubicTo(7.1f, 20.9f, 7.6f, 21.3f, 8.5f, 21.3f); p.lineTo(15.5f, 21.3f); p.cubicTo(16.4f, 21.3f, 16.9f, 20.9f, 17f, 20f); p.lineTo(18.5f, 8f); p.close()
+                canvas.drawPath(p, stroke); canvas.drawLine(12.3f, 8f, 14f, 2.8f, stroke); canvas.drawLine(14f, 2.8f, 17f, 2.8f, stroke)
+                p.reset(); p.moveTo(6.2f, 12.5f); p.cubicTo(8.5f, 11f, 10.5f, 14f, 13f, 12.5f); p.cubicTo(15f, 11.3f, 16.5f, 12f, 17.9f, 12.5f); canvas.drawPath(p, stroke)
+            }
+            // Deux œufs dans l'eau.
+            Kind.EGGS -> {
+                p.moveTo(8.3f, 4f); p.cubicTo(11f, 4f, 13f, 8.2f, 13f, 11f); p.cubicTo(13f, 14f, 11f, 15.7f, 8.3f, 15.7f); p.cubicTo(5.6f, 15.7f, 3.6f, 14f, 3.6f, 11f); p.cubicTo(3.6f, 8.2f, 5.6f, 4f, 8.3f, 4f); p.close()
+                canvas.drawPath(p, stroke)
+                p.reset(); p.moveTo(14.2f, 7.2f); p.cubicTo(14.8f, 6.6f, 15.4f, 6.3f, 16f, 6.3f); p.cubicTo(18.5f, 6.3f, 20.4f, 9.6f, 20.4f, 12f); p.cubicTo(20.4f, 14.4f, 18.6f, 15.8f, 16.2f, 15.8f); p.cubicTo(15f, 15.8f, 14f, 15.5f, 13.2f, 14.8f)
+                canvas.drawPath(p, stroke)
+                p.reset(); wave(p, 19.5f); canvas.drawPath(p, stroke)
+            }
+            // Thermomètre dans l'eau.
+            Kind.WATER_BATH -> {
+                p.moveTo(9.8f, 12f); p.lineTo(9.8f, 4.7f); p.cubicTo(9.8f, 1.9f, 14.2f, 1.9f, 14.2f, 4.7f); p.lineTo(14.2f, 12f); canvas.drawPath(p, stroke)
+                canvas.drawLine(12f, 6.5f, 12f, 12.5f, stroke); canvas.drawCircle(12f, 14f, 2.2f, fill)
+                p.reset(); p.moveTo(2.5f, 11.5f); p.cubicTo(4f, 10f, 5.5f, 13f, 7.2f, 11.5f); p.moveTo(16.8f, 11.5f); p.cubicTo(18.3f, 10f, 20f, 13f, 21.5f, 11.5f); canvas.drawPath(p, stroke)
+                p.reset(); wave(p, 18.2f); canvas.drawPath(p, stroke); p.reset(); wave(p, 21.5f); canvas.drawPath(p, stroke)
+            }
+            // Pâte qui lève dans son saladier.
+            Kind.RISING -> {
+                p.moveTo(2.8f, 12.5f); p.lineTo(21.2f, 12.5f); p.lineTo(19f, 19f); p.cubicTo(18.6f, 20.2f, 17.8f, 20.8f, 16.5f, 20.8f); p.lineTo(7.5f, 20.8f); p.cubicTo(6.2f, 20.8f, 5.4f, 20.2f, 5f, 19f); p.close()
+                canvas.drawPath(p, stroke)
+                rect.set(5f, 6.5f, 19f, 18.5f); canvas.drawArc(rect, 180f, 180f, false, stroke)
+                canvas.drawCircle(9.5f, 10f, 0.8f, fill); canvas.drawCircle(13.8f, 9.6f, 0.8f, fill)
+                canvas.drawLine(12f, 1.8f, 12f, 4.6f, stroke); p.reset(); p.moveTo(10.2f, 3.4f); p.lineTo(12f, 1.8f); p.lineTo(13.8f, 3.4f); canvas.drawPath(p, stroke)
+            }
+            // Bol de riz bombé.
+            Kind.RICE -> {
+                p.moveTo(2.5f, 12f); p.lineTo(21.5f, 12f); p.cubicTo(21.5f, 16f, 19f, 18.8f, 15.8f, 19.8f); p.lineTo(15.8f, 21.3f); p.lineTo(8.2f, 21.3f); p.lineTo(8.2f, 19.8f); p.cubicTo(5f, 18.8f, 2.5f, 16f, 2.5f, 12f); p.close()
+                canvas.drawPath(p, stroke)
+                p.reset(); p.moveTo(4.5f, 12f); p.cubicTo(4.5f, 9.5f, 6f, 8f, 7.6f, 7.8f); p.cubicTo(8.2f, 5.6f, 10f, 4.6f, 12f, 4.6f); p.cubicTo(14f, 4.6f, 15.8f, 5.6f, 16.4f, 7.8f); p.cubicTo(18f, 8f, 19.5f, 9.5f, 19.5f, 12f); canvas.drawPath(p, stroke)
+                canvas.drawLine(9f, 9.6f, 10.2f, 9f, stroke); canvas.drawLine(12.3f, 7.4f, 13.4f, 7.9f, stroke); canvas.drawLine(14.6f, 10f, 15.8f, 9.6f, stroke)
+            }
+            // Bouilloire.
+            Kind.KETTLE -> {
+                p.moveTo(7f, 9.5f); p.lineTo(17f, 9.5f); p.cubicTo(18.8f, 11.5f, 19.8f, 15f, 20.2f, 20.3f); p.lineTo(5.2f, 20.3f); p.cubicTo(5.4f, 17.5f, 5.6f, 15.8f, 6f, 14.2f); p.close(); canvas.drawPath(p, stroke)
+                p.reset(); p.moveTo(5.8f, 15.5f); p.lineTo(2.5f, 11.2f); p.lineTo(5f, 10.7f); p.lineTo(6.6f, 11.8f); canvas.drawPath(p, stroke)
+                p.reset(); p.moveTo(8.2f, 9.5f); p.lineTo(8.2f, 5.8f); p.cubicTo(8.2f, 4.3f, 9f, 3.5f, 10.5f, 3.5f); p.lineTo(15f, 3.5f); p.cubicTo(16.5f, 3.5f, 17.3f, 4.3f, 17.3f, 5.8f); p.lineTo(17.3f, 9.7f); canvas.drawPath(p, stroke)
+                canvas.drawLine(11.2f, 7.2f, 13.8f, 7.2f, stroke); canvas.drawLine(12.5f, 7.2f, 12.5f, 9.5f, stroke)
+                p.reset(); p.moveTo(3.4f, 8.3f); p.cubicTo(2.3f, 7f, 4.5f, 5.8f, 3.4f, 4.2f); canvas.drawPath(p, stroke)
+            }
             // Un trait qui se divise en deux flèches : séparer ce qui a été réuni.
             Kind.SPLIT -> {
                 p.moveTo(3.5f, 12f); p.lineTo(8.5f, 12f); p.lineTo(13.5f, 6.5f); p.lineTo(20f, 6.5f)
@@ -298,7 +396,14 @@ class Icon(context: Context, var kind: Kind, color: Int) : View(context) {
         canvas.restore()
     }
 
+    /** Une vague sur toute la largeur, à la hauteur [y]. */
+    private fun wave(p: Path, y: Float) {
+        p.moveTo(2.5f, y)
+        for (i in 0 until 3) p.cubicTo(4.6f + i * 6.33f, y - 2.4f, 6.7f + i * 6.33f, y + 2.4f, 8.83f + i * 6.33f, y)
+    }
+
     companion object {
         private val STEAM_X = floatArrayOf(7f, 12f, 17f)
+        private val PAN_FLAMES = floatArrayOf(5.2f, 12.2f)
     }
 }
