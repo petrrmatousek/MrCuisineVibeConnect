@@ -238,7 +238,7 @@ class KnobRing(private val leds: RingLeds, private val log: (String) -> Unit = {
         if (broken || asleep || !night.valid) return
         previewing = false
         val held = wanted != null || rest != null
-        val restore = if (held) baseWhite() else leds.read()?.takeIf { it.valid }
+        val restore = if (held) baseWhite() else leds.read()?.let { if (it == OFF) Rgb.USUAL_WHITE else it }?.takeIf { it.valid }
         if (restore == null) return fail("lecture de l'anneau impossible (LED absentes ou root refusé)")
         asleep = true
         beforeSleep = if (held) null else restore
@@ -317,7 +317,8 @@ class KnobRing(private val leds: RingLeds, private val log: (String) -> Unit = {
             fail("LED de l'anneau absentes ou root refusé : code couleur désactivé")
             return null
         }
-        val w = if (r.valid) r else {
+        // Tout éteint : Toque a démarré pendant que l'anneau dormait. Ce n'est pas un blanc, il ne se rallumerait plus.
+        val w = if (RingLook.usable(r)) r else {
             log("blanc de l'anneau inattendu ($r) : blanc habituel ${Rgb.USUAL_WHITE} à la place")
             Rgb.USUAL_WHITE
         }
@@ -337,5 +338,9 @@ class KnobRing(private val leds: RingLeds, private val log: (String) -> Unit = {
         if (broken) return
         broken = true
         log(why)
+    }
+
+    private companion object {
+        val OFF = Rgb(0, 0, 0)
     }
 }

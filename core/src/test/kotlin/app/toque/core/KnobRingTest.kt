@@ -154,6 +154,27 @@ class KnobRingTest {
         assertEquals(1, logs.size)
     }
 
+    /** Toque redémarré pendant que l'anneau dormait, tout éteint : ce n'est pas un blanc à garder, l'anneau se rallume. */
+    @Test fun aRingFoundOffIsNotTheRobotsWhite() {
+        val off = Rgb(0, 0, 0)
+        val leds = FakeLeds(current = off)
+        val ring = KnobRing(leds)
+        ring.show(RingColour.WHITE)
+        assertEquals(listOf(Rgb.USUAL_WHITE), leds.writes)
+        ring.standby(off)
+        assertEquals(off, leds.current)
+        ring.wake()
+        assertEquals(Rgb.USUAL_WHITE, leds.current)
+        // Code couleur coupé et rien de réglé : le réveil le rallume aussi.
+        val plain = FakeLeds(current = off)
+        val quiet = KnobRing(plain)
+        quiet.show(null)
+        quiet.standby(off)
+        quiet.wake()
+        assertEquals(Rgb.USUAL_WHITE, plain.current)
+        assertEquals(null, plain.note)
+    }
+
     @Test fun releaseRestoresWhite() {
         val leds = FakeLeds()
         val ring = KnobRing(leds)
