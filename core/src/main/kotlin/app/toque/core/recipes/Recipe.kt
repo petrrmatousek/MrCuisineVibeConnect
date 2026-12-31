@@ -186,6 +186,8 @@ data class Step(
      * vérifier ». Un réglage importé, lui, se vérifie avec la première étape de sa série, qui le liste.
      */
     val reviewAlone: Boolean = false,
+    /** Optional section title for grouping steps in longer recipes (empty: none). */
+    val group: String = "",
 ) {
     /**
      * Ce qu'on pèse, à écrire à côté du poids ; vide si l'étiquette n'est que le début du texte de l'étape (recettes
@@ -270,6 +272,7 @@ object RecipeCodec {
             s.weigh?.let { w -> m["weigh"] = linkedMapOf("label" to w.label, "grams" to w.grams) }
             if (s.needsReview) m["needsReview"] = true
             if (s.reviewAlone) m["reviewAlone"] = true
+            if (s.group.isNotBlank()) m["group"] = s.group
             m
         },
     ).apply {
@@ -306,7 +309,8 @@ object RecipeCodec {
                 val g = wm.int("grams") ?: 0
                 if (g > 0) Weigh(wm.str("label").orEmpty(), g) else null
             }
-            if (text.isEmpty() && mc == null) null else Step(text, mc, w, s.bool("needsReview") ?: false, s.bool("reviewAlone") ?: false)
+            val group = s.str("group")?.trim().orEmpty()
+            if (text.isEmpty() && mc == null) null else Step(text, mc, w, s.bool("needsReview") ?: false, s.bool("reviewAlone") ?: false, group = group)
         }
         return Recipe(
             id = id,
