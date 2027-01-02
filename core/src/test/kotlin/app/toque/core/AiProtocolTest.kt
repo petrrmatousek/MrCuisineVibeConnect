@@ -51,7 +51,7 @@ class AiProtocolTest {
             good.replace("\"seconds\":600", "\"seconds\":6.5"),
             good.replace("\"speed\":1", "\"speed\":\"1\""),
             good.replace("\"accessory\":\"blade\"", "\"accessory\":\"unknown\""),
-            good.replace("\"accessory\":\"blade\"", "\"accessory\":\"blade\",\"program\":\"turbo\""),
+            good.replace("\"accessory\":\"blade\"", "\"accessory\":\"blade\",\"program\":\"unknown\""),
             good.replace("\"reverse\":false", "\"reverse\":\"false\""),
             good.replace("\"tempC\":100", "\"tempC\":0").replace("\"speed\":1", "\"speed\":0"),
         )) assertTrue(runCatching { AiProtocol.parseRecipe(invalid) }.isFailure)
@@ -516,8 +516,8 @@ class AiProtocolTest {
 
     /** Les consignes d'une recette : le robot fait le travail, les étapes sont courtes, les limites sont celles de la sécurité. */
     @Test fun theRecipeInstructionsLetTheRobotChopAndKeepTheStepsShort() {
-        val temps = listOf(37, 45, 100, 120, 130)
-        val text = AiProtocol.recipeInstructions("Monsieur Cuisine Connect", "de", temps).replace(Regex("\\s+"), " ")
+        val temps = RobotProfiles.MC_CONNECT.capabilities.temperaturesC.joinToString("/")
+        val text = AiProtocol.recipeInstructions(RobotProfiles.MC_CONNECT, "de").replace(Regex("\\s+"), " ")
         assertTrue(text.startsWith("Create or revise one practical recipe for Monsieur Cuisine Connect,"))
         assertTrue(text.contains("Write the recipe in German (de)."))
         // Le robot hache : plus de découpe à la main de ce que la lame sait faire.
@@ -531,14 +531,14 @@ class AiProtocolTest {
         // Une pesée se fait dans le bol, sur la balance du robot.
         assertTrue(text.contains("whatever goes into another container"))
         // La balance sert vraiment : une étape de pesée par ingrédient, avant l'étape machine qui l'utilise.
-        assertTrue(text.contains("every ingredient of 10 g or more that goes into the bowl"))
+        assertTrue(text.contains("every ingredient of 1 g or more that goes into the bowl"))
         assertTrue(text.contains("gets its own weigh step at the moment it is added"))
         assertTrue(text.contains("a machine step never adds a weighable ingredient in its text"))
         // Les limites dites au modèle sont celles de la sécurité.
-        assertTrue(text.contains("seconds 1–${Limits.MAX_MS_DEFAULT / 1000}, speed 0–10, tempC 0 or one of 37/45/100/120/130, reverse true/false"))
-        assertTrue(text.contains("Heated or reverse speed <=${Limits.MAX_SPEED_HEATED}; whisk speed <=4; no-stir heating <=120C; " +
+        assertTrue(text.contains("seconds 1–${Limits.MAX_MS_DEFAULT / 1000}, speed 0–10, tempC 0 or one of $temps, reverse true/false"))
+        assertTrue(text.contains("Limits of manual: heated or reverse speed <=${Limits.MAX_SPEED_HEATED}; whisk speed <=4; no-stir heating <=120C; " +
             "speed above 6 <=${Limits.MAX_MS_HIGH_SPEED / 1000} seconds."))
-        assertTrue(text.contains("Speed 0 with tempC 0 is invalid. No Turbo, automatic commands, or invented device operations."))
+        assertTrue(text.contains("Manual with speed 0 and tempC 0 is invalid. Never invent other programs or device operations."))
         assertTrue(text.contains("Never combine weigh and machine."))
         assertTrue(text.endsWith("The recipe is a proposal for human review, never a command."))
     }
@@ -566,7 +566,7 @@ class AiProtocolTest {
     @Test fun theRecipeLanguageIsNamedAndRepeated() {
         assertEquals("Czech (cs)", AiProtocol.languageName("cs"))
         assertEquals("xx", AiProtocol.languageName("xx"))
-        assertTrue(AiProtocol.recipeInstructions("Monsieur Cuisine Smart", "cs", listOf(37, 100)).contains("Write the recipe in Czech (cs)."))
+        assertTrue(AiProtocol.recipeInstructions(RobotProfiles.MC_SMART, "cs").contains("Write the recipe in Czech (cs)."))
         val rule = AiProtocol.languageRule("cs").replace(Regex("\\s+"), " ")
         assertTrue(rule.contains("every text of the answer in Czech (cs)") && rule.contains("the text of every step"))
         assertTrue(DishIdea.instructions("Monsieur Cuisine Smart", "cs").contains("Answer in Czech (cs)."))
@@ -583,5 +583,90 @@ class AiProtocolTest {
         val raw = Json.write(mapOf("items" to t.texts.mapIndexed { i, x -> mapOf("id" to i + 1, "text" to if (x == "Pâte") "Těsto" else x) }))
         assertEquals("Těsto", t.apply(raw, "cs").steps[0].group)
         assertThrows(IllegalArgumentException::class.java) { AiProtocol.parseRecipe(grouped.replace("Pâte", "x".repeat(61))) }
+    }
+
+    private fun machineStep(machine: String) = good.replace(
+        "{\"seconds\":600,\"speed\":1,\"tempC\":100,\"reverse\":false,\"accessory\":\"blade\"}", machine)
+    private fun program(name: String, seconds: Int, tempC: Int = 0, speed: Int = 0, pulses: Int = 0) = machineStep(
+        """{"program":"$name","seconds":$seconds,"speed":$speed,"tempC":$tempC,"reverse":false,"accessory":"blade","pulses":$pulses}""")
+
+    /** Les programmes du robot : le modèle choisit le programme et sa durée, le robot garde ses réglages et ses bornes. */
+    @Test fun anAiRecipeMayUseEveryProgramOfTheRobot() {
+        RobotProfiles.active = RobotProfiles.MC_SMART_R818
+        fun machine(json: String) = AiProtocol.parseRecipe(json).steps[1].machine!!
+        for (k in StepSettings.kinds(RobotProfiles.active)) {
+            if (k.program == StepProgram.MANUAL) continue
+            val r = AiProtocol.parseRecipe(program(AiPrograms.name(k.program), k.default.seconds, k.default.tempC, pulses = k.default.pulses))
+            assertEquals(k.default, r.steps[1].machine)
+            assertTrue(r.steps[1].needsReview && r.steps[1].reviewAlone)
+            assertNull(AiRecipes.problem(RecipeCodec.decode(RecipeCodec.encode(r))!!))
+        }
+        // « Pétrir 5 min à la vitesse 1 » : le programme ne dure que 2 min, à sa propre vitesse.
+        assertEquals(StepMachine(StepProgram.KNEAD, seconds = 120, speed = 4), machine(program("knead", 300, speed = 1)))
+        assertEquals(3, machine(program("turbo", 0)).pulses)
+        assertEquals(10, machine(program("turbo", 5, pulses = 40)).pulses)
+        // Une température hors de la plage du programme n'est pas corrigée en silence.
+        assertTrue(runCatching { machine(program("sous_vide", 3600, tempC = 100)) }.isFailure)
+        assertTrue(runCatching { machine(program("cleaning", 60)) }.isFailure)
+        // Sans programme nommé, ou avec « manual » : la cuisson manuelle et ses limites.
+        assertEquals(machine(good), machine(program("manual", 600, tempC = 100, speed = 1)))
+        assertTrue(runCatching { machine(program("manual", 600, tempC = 100, speed = 8)) }.isFailure)
+        // Ce que le robot n'a pas est refusé, et n'est pas proposé au modèle.
+        RobotProfiles.active = RobotProfiles.MC_CONNECT
+        assertTrue(runCatching { machine(program("sous_vide", 3600, tempC = 60)) }.isFailure)
+        assertEquals(StepProgram.KNEAD, machine(program("knead", 90)).program)
+        val smart = AiProtocol.recipeInstructions(RobotProfiles.MC_SMART_R818, "cs")
+        val connect = AiProtocol.recipeInstructions(RobotProfiles.MC_CONNECT, "cs")
+        for (text in listOf(smart, connect)) assertTrue(text.contains("\n- knead: every dough") && text.contains("\n- turbo: "))
+        assertTrue(smart.contains("\n- sous_vide: ") && !connect.contains("sous_vide"))
+        // Une recette à modifier part avec les mêmes noms.
+        val sent = Json.write(AiRecipes.forRevision(AiProtocol.parseRecipe(program("knead", 90))))
+        assertTrue(sent, sent.contains("\"program\":\"knead\""))
+        // À l'écran, pendant que la recette s'écrit.
+        assertEquals(StepMachine(StepProgram.KNEAD, seconds = 120, speed = 4).summary, RecipeWriting.of(program("knead", 300)).steps[1].setting)
+    }
+
+    private fun dough(vararg steps: Step) = Recipe("perso-ai_x", "Rohlíky", ingredients = listOf(IngredientGroup(items = listOf(
+        Ingredient("500", "g", "hladká mouka"), Ingredient("250", "ml", "vlažné mléko"), Ingredient("25", "g", "čerstvé droždí"),
+        Ingredient("10", "g", "cukr"), Ingredient("3", "g", "sůl"), Ingredient("80", "g", "změklé máslo"), Ingredient("1", "ks", "vejce")))),
+        steps = steps.toList(), aiGenerated = true)
+    private fun weighed(r: Recipe) = AiWeighing.complete(r).steps.map { s -> s.text to s.weigh?.let { it.label to it.grams } }
+    private val mix = Step("Promíchejte.", StepMachine(seconds = 30, speed = 4))
+
+    /** Vu sur le robot le 2/1/2027 : « Přidejte cukr a droždí. » ne pesait que la levure. */
+    @Test fun aForgottenWeighingIsAdded() {
+        val yeast = Step("Přidejte cukr a droždí.", weigh = Weigh("čerstvé droždí", 25), group = "Těsto")
+        assertEquals(listOf("Cukr" to ("cukr" to 10), "Čerstvé droždí" to ("čerstvé droždí" to 25), mix.text to null), weighed(dough(yeast, mix)))
+        assertEquals("Těsto", AiWeighing.complete(dough(yeast, mix)).steps[0].group)
+        // Une phrase qui dit autre chose reste, suivie de la pesée oubliée.
+        val long = Step("Do mísy vlijte vlažné mléko a potom přisypte cukr.", weigh = Weigh("vlažné mléko", 250))
+        assertEquals(listOf(long.text to ("vlažné mléko" to 250), "Cukr" to ("cukr" to 10)), weighed(dough(long)))
+        // Nommé par l'étape du robot, ou ajouté sans balance juste avant elle ; les terminaisons changent.
+        assertEquals(listOf("Hladká mouka" to ("hladká mouka" to 500), "Zapracujte mouku." to null),
+            weighed(dough(mix.copy(text = "Zapracujte mouku."))))
+        assertEquals(listOf("Přidejte sůl." to ("sůl" to 3), mix.text to null), weighed(dough(Step("Přidejte sůl."), mix)))
+        // Avec des pièces, qui ne se pèsent pas ; plusieurs pesées gardent l'ordre de la liste.
+        assertEquals(listOf("Přidejte vejce, cukr a sůl." to null, "Cukr" to ("cukr" to 10), "Sůl" to ("sůl" to 3), mix.text to null),
+            weighed(dough(Step("Přidejte vejce, cukr a sůl."), mix)))
+        // Deux ingrédients sur une seule pesée.
+        assertEquals(listOf("Cukr" to ("cukr" to 10), "Sůl" to ("sůl" to 3)),
+            weighed(dough(Step("Přidejte cukr a sůl.", weigh = Weigh("cukr a sůl", 13)))))
+    }
+
+    @Test fun onlyWhatSurelyGoesIntoTheBowlIsWeighed() {
+        for (steps in listOf(
+            listOf(Step("Přidejte mouku.", weigh = Weigh("hladká mouka", 500)), Step("Přidejte cukr.", weigh = Weigh("cukr", 10)), mix),
+            // Une poêle, une plaque, des pièces.
+            listOf(mix, Step("Potřete máslem.")),
+            listOf(Step("Na pánvi rozehřejte změklé máslo."), mix),
+            listOf(Step("Přidejte vejce."), mix),
+            // Une partie seulement, ou un autre poids que celui de la liste.
+            listOf(Step("Přidejte polovinu cukru a droždí.", weigh = Weigh("čerstvé droždí", 25)), mix),
+            listOf(Step("Přidejte 5 g cukru."), mix),
+        )) assertEquals(dough(*steps.toTypedArray()), AiWeighing.complete(dough(*steps.toTypedArray())))
+        // Deux ingrédients du même nom : lequel ? Rien n'est deviné.
+        val two = dough(Step("Přidejte droždí a cukr.", weigh = Weigh("čerstvé droždí", 25)), mix).let {
+            it.copy(ingredients = it.ingredients + IngredientGroup(items = listOf(Ingredient("50", "g", "cukr na posypání")))) }
+        assertEquals(two, AiWeighing.complete(two))
     }
 }

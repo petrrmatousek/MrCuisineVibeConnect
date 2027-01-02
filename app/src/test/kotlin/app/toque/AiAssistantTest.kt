@@ -18,6 +18,7 @@ import app.toque.ai.AiClient
 import app.toque.ai.AiImages
 import app.toque.ai.AiSettings
 import app.toque.core.ai.AiDiets
+import app.toque.core.ai.AiPrograms
 import app.toque.core.ai.AiProtocol
 import app.toque.core.ai.AiProviders
 import app.toque.core.ai.AiRecipes
@@ -25,6 +26,7 @@ import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.recipes.RecipeAdjustments
 import app.toque.core.recipes.Recipe
+import app.toque.core.recipes.StepProgram
 import app.toque.core.recipes.UserRecipes
 import app.toque.machine.MachineService
 import app.toque.ui.WaitLine
@@ -82,7 +84,7 @@ class AiAssistantTest {
     private val answer = """{
       "title":"Kürbissuppe ohne Sahne","servings":4,"totalMinutes":35,"difficulty":1,"language":"de",
       "ingredients":[{"name":"Hokkaido-Kürbis","qty":"600","unit":"g"},{"name":"Zwiebel","qty":"1","unit":""},
-        {"name":"Gemüsebrühe","qty":"700","unit":"ml"},{"name":"Hafermilch","qty":"100","unit":"ml"}],
+        {"name":"Gemüsebrühe","qty":"700","unit":"ml"},{"name":"Hafermilch","qty":"1","unit":"Tasse"}],
       "steps":[
         {"text":"Kürbis und Zwiebel in Stücke schneiden und in den Mixbehälter geben.","machine":null,"weigh":null},
         {"text":"Zerkleinern.","machine":{"seconds":10,"speed":5,"tempC":0,"reverse":false,"accessory":"blade"},"weigh":null},
@@ -303,6 +305,22 @@ class AiAssistantTest {
         cook(ai.id, 2)
         assertNotNull(findShown("J'ai vérifié ce réglage"))
         assertFalse(buttonOf("Lancer").isEnabled)
+    }
+
+    /** Le Turbo d'une recette IA se tient à l'appui, comme les autres, mais seulement une fois vérifié. */
+    @Test fun theTurboOfAnAiRecipeWaitsForItsCheck() {
+        val app = start()
+        val parsed = AiProtocol.parseRecipe(answer)
+        val turbo = AiPrograms.machine(StepProgram.TURBO, 0, 0, 3)
+        val ai = AiRecipes.reviewedDraft(parsed.copy(steps = listOf(parsed.steps[1].copy(machine = turbo))))
+        assertNull(AiRecipes.problem(ai))
+        save(app, ai)
+        cook(ai.id, 0)
+        assertFalse(buttonOf("Maintenir pour Turbo").isEnabled)
+        buttonOf("J'ai vérifié ce réglage").performClick()
+        idle(3)
+        assertTrue(buttonOf("Maintenir pour Turbo").isEnabled)
+        assertFalse(app.machine.snapshot.turboActive)
     }
 
     /** Vérification coupée dans les réglages : une étape de l'IA se lance d'un appui, toujours à la main et une par une. */
@@ -1213,7 +1231,9 @@ class AiAssistantTest {
         pass(3_000)
         assertTrue(done)
         val end = app.toque.core.ai.AiProtocol.parseRecipe(raw)
-        assertTrue(end.steps.withIndex().all { (i, s) -> "${i + 1}. ${s.text}" in texts(page) })
+        // L'écran montre ce que le modèle écrit ; la pesée de la crème, oubliée, n'arrive qu'à la relecture.
+        assertTrue(app.toque.core.ai.RecipeWriting.of(raw).steps.withIndex().all { (i, s) -> "${i + 1}. ${s.text}" in texts(page) })
+        assertEquals(listOf(30, 100), end.steps.mapNotNull { it.weigh?.grams })
         assertTrue(end.steps[4].machine!!.summary in texts(page))
         shot("99i-cs-ai-dopsano")
         // Une demande repartie de zéro remplace ce qui était écrit.

@@ -3,6 +3,7 @@ package app.toque.core.ai
 import app.toque.core.machine.Accessory
 import app.toque.core.recipes.Ingredient
 import app.toque.core.recipes.StepMachine
+import app.toque.core.recipes.StepProgram
 
 /**
  * Une recette en train de s'écrire, pour la montrer à mesure : ce qui est déjà lisible d'une réponse inachevée. Rien
@@ -33,7 +34,11 @@ data class RecipeWriting(val title: String = "", val servings: Int = 0, val minu
 
         private fun setting(v: Any?): String {
             val m = v as? Node ?: return ""
-            if (!m.closed || m.number("seconds") <= 0) return ""
+            if (!m.closed) return ""
+            val program = AiPrograms.of(m.text("program")) ?: StepProgram.MANUAL
+            if (program != StepProgram.MANUAL)
+                return AiPrograms.machine(program, m.number("seconds"), m.number("tempC").coerceIn(0, 130), m.number("pulses")).summary
+            if (m.number("seconds") <= 0) return ""
             return StepMachine(seconds = m.number("seconds"), speed = m.number("speed").coerceIn(0, 10), tempC = m.number("tempC").coerceIn(0, 130),
                 reverse = m.fields["reverse"] == true, accessory = if (m.text("accessory") == "whisk") Accessory.WHISK else Accessory.BLADE).summary
         }

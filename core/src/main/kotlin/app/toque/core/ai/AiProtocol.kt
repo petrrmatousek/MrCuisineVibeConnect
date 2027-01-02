@@ -13,6 +13,7 @@ import app.toque.core.plan.ShopTidy
 import app.toque.core.protocol.Mcc
 import app.toque.core.recipes.*
 import app.toque.core.robot.RecipeCompat
+import app.toque.core.robot.RobotProfile
 import app.toque.core.robot.RobotProfiles
 import app.toque.core.voice.VoiceClip
 import java.io.OutputStream
@@ -251,8 +252,8 @@ object AiProtocol {
 
     val searchSchema = objSchema("query" to string, "ingredients" to array(string), "exclude" to array(string),
         "maxMinutes" to integer, "diet" to choice("any", "vegetarian", "vegan"), "servings" to integer)
-    private val machineSchema = objSchema("seconds" to integer, "speed" to integer, "tempC" to integer,
-        "reverse" to boolean, "accessory" to choice("blade", "whisk"))
+    private val machineSchema = objSchema("program" to choice(*AiPrograms.names.toTypedArray()), "seconds" to integer, "speed" to integer,
+        "tempC" to integer, "reverse" to boolean, "accessory" to choice("blade", "whisk"), "pulses" to integer)
     private val weighSchema = objSchema("label" to string, "grams" to integer)
     val recipeSchema = objSchema(
         "title" to string, "servings" to integer, "totalMinutes" to integer, "difficulty" to integer,
@@ -673,8 +674,8 @@ object AiProtocol {
         return ShopTidy.Answer(sections, found)
     }
 
-    /** Dès ce poids, une recette IA fait peser l'ingrédient ; en dessous, la balance du robot est trop peu précise. */
-    private const val WEIGH_FROM_G = 10
+    /** Dès ce poids, une recette IA fait peser l'ingrédient : tout ce qui est donné en grammes, sel et levure compris. */
+    private const val WEIGH_FROM_G = 1
 
     /** Le nom anglais d'une langue avec son code (« Czech (cs) ») : un petit modèle suit mal un code seul. */
     fun languageName(code: String): String = java.util.Locale(code).getDisplayLanguage(java.util.Locale.ENGLISH)
@@ -693,15 +694,15 @@ object AiProtocol {
 
     /**
      * Les consignes d'une création ou d'une modification de recette pour [robot] (son nom, dit au modèle), dans
-     * la langue [language], avec les températures de sa table.
+     * la langue [language], avec les températures de sa table et les programmes qu'il a ([AiPrograms]).
      *
      * Le style demandé est celui des recettes du robot : il fait ce qu'il sait faire (hacher, râper, mixer),
      * une action courte par étape, sans redire les réglages ni les rappels que le robot impose déjà ou que tout
      * le monde connaît (moteur arrêté, couvercle, gobelet, repère MAX, lavage des mains). Les limites des
      * réglages sont celles de [Limits] : [parseRecipe] refuse de toute façon ce qui les dépasse.
      */
-    fun recipeInstructions(robot: String, language: String, temperaturesC: List<Int>): String = """
-        Create or revise one practical recipe for $robot, a cooking robot with a heated mixing bowl, a blade, a whisk
+    fun recipeInstructions(robot: RobotProfile, language: String): String = """
+        Create or revise one practical recipe for ${robot.displayName}, a cooking robot with a heated mixing bowl, a blade, a whisk
         and a built-in scale. Write the recipe in ${languageName(language)}. Return the complete recipe matching the JSON schema,
         with explicit ingredients and quantities that fit the bowl.
 
@@ -724,17 +725,24 @@ object AiProtocol {
         or minced meat cooked through, hot contents before blending): one short sentence after the action of
         that step, never in its place. No step that only announces, repeats or checks another one.
 
-        Machine is null on any non-powered step. For a machine step give explicit manual settings only: seconds
-        1–${Limits.MAX_MS_DEFAULT / 1000}, speed 0–10, tempC 0 or one of ${temperaturesC.joinToString("/")}, reverse true/false,
-        accessory blade or whisk.
-        Heated or reverse speed <=${minOf(Limits.MAX_SPEED_HEATED, Limits.MAX_SPEED_REVERSE)}; whisk speed <=${Accessory.WHISK.maxSpeed}; no-stir heating <=${Mcc.celsiusForLevel(Limits.MAX_TEMP_LEVEL_NO_STIR)}C; speed above 6 <=${Limits.MAX_MS_HIGH_SPEED / 1000} seconds.
-        Speed 0 with tempC 0 is invalid. No Turbo, automatic commands, or invented device operations.
+        Machine is null on any non-powered step. Every machine step names its program. Use the robot's own program
+        whenever one does the job, and manual for everything else. The programs of this robot:
+${AiPrograms.instructions(robot).prependIndent("        ")}
+        For these give only the values listed; the robot sets the rest itself, so write speed 0, tempC 0, reverse false,
+        accessory blade and pulses 0 wherever a value is not listed.
+        - manual: seconds 1–${Limits.MAX_MS_DEFAULT / 1000}, speed 0–10, tempC 0 or one of ${robot.capabilities.temperaturesC.joinToString("/")},
+        reverse true/false, accessory blade or whisk, pulses 0.
+        Rice, eggs, thickening a sauce and heating water have no program in a recipe: use manual.
+        Limits of manual: heated or reverse speed <=${minOf(Limits.MAX_SPEED_HEATED, Limits.MAX_SPEED_REVERSE)}; whisk speed <=${Accessory.WHISK.maxSpeed}; no-stir heating <=${Mcc.celsiusForLevel(Limits.MAX_TEMP_LEVEL_NO_STIR)}C; speed above 6 <=${Limits.MAX_MS_HIGH_SPEED / 1000} seconds.
+        Manual with speed 0 and tempC 0 is invalid. Never invent other programs or device operations.
         Use the built-in scale: every ingredient of $WEIGH_FROM_G g or more that goes into the bowl, or into the simmering
-        basket set in the bowl, gets its own weigh step at the moment it is added (label: the ingredient, grams: the
-        amount), before the machine step that uses it. So a machine step never adds a weighable ingredient in its text:
-        "Add 40 g ginger and chop" is a weigh step for the ginger, then a machine step "Chop.". Give liquids and
-        everything else that can be weighed in grams, in the ingredient list too (100 ml water = 100 g).
-        Weigh is null on all other steps: pieces, spoons and pinches, amounts under $WEIGH_FROM_G g, anything already weighed
+        basket set in the bowl, gets its own weigh step at the moment it is added (label: the ingredient as named in the
+        list, grams: the amount), before the machine step that uses it. This includes salt, sugar, yeast, baking powder and
+        spices: give them in whole grams, not in spoons. So a machine step never adds a weighable ingredient in its text:
+        "Add 40 g ginger and chop" is a weigh step for the ginger, then a machine step "Chop.", and "Add the sugar and
+        the yeast" is two weigh steps. Give liquids and everything else that can be weighed in grams, in the ingredient
+        list too (100 ml water = 100 g).
+        Weigh is null on all other steps: pieces and pinches, amounts under $WEIGH_FROM_G g, anything already weighed
         or put back into the bowl, and whatever goes into another container (pan, plate, separate bowl).
         One ingredient per weigh step. Never combine weigh and machine.
         Group: when the dish has several distinct parts (dough, sauce, filling, finishing), give every step the short
@@ -763,13 +771,17 @@ object AiProtocol {
             require(s.keys - "group" == setOf("text", "machine", "weigh"))
             val mc = s["machine"]?.let {
                 val v = it.obj()
-                require(v.keys == setOf("seconds", "speed", "tempC", "reverse", "accessory"))
+                // Sans programme nommé : cuisson manuelle, comme les réponses d'avant.
+                require(v.keys - "program" - "pulses" == setOf("seconds", "speed", "tempC", "reverse", "accessory"))
                 val acc = when (text(v, "accessory", 12)) {
                     "blade" -> Accessory.BLADE
                     "whisk" -> Accessory.WHISK
                     else -> error("accessory")
                 }
-                StepMachine(seconds = number(v, "seconds", 1..(Limits.MAX_MS_DEFAULT / 1000).toInt()),
+                val program = if ("program" in v) AiPrograms.of(text(v, "program", 20)) ?: error("program") else StepProgram.MANUAL
+                if (program != StepProgram.MANUAL) AiPrograms.machine(program, number(v, "seconds", 0..AiPrograms.MAX_SECONDS),
+                    number(v, "tempC", 0..130), if ("pulses" in v) number(v, "pulses", 0..100) else 0)
+                else StepMachine(seconds = number(v, "seconds", 1..(Limits.MAX_MS_DEFAULT / 1000).toInt()),
                     speed = number(v, "speed", 0..10), tempC = number(v, "tempC", 0..130),
                     reverse = v["reverse"] as? Boolean ?: error("reverse"), accessory = acc)
             }
@@ -784,10 +796,10 @@ object AiProtocol {
         }
         val lang = text(m, "language", 16)
         require(Regex("[a-z]{2,3}(-[A-Za-z0-9]{2,8})?").matches(lang))
-        val r = Recipe(UserRecipes.newAiId(), text(m, "title", 120), servings = number(m, "servings", 1..20),
+        val r = AiWeighing.complete(Recipe(UserRecipes.newAiId(), text(m, "title", 120), servings = number(m, "servings", 1..20),
             totalMinutes = number(m, "totalMinutes", 1..600), difficulty = number(m, "difficulty", 1..3),
             ingredients = listOf(IngredientGroup(items = items)), steps = recipeSteps, source = RecipeSource.USER,
-            language = lang, aiGenerated = true)
+            language = lang, aiGenerated = true))
         AiRecipes.problem(r)?.let { throw InvalidRecipe(it) }
         return r
     }
@@ -834,9 +846,14 @@ object AiRecipes {
         if (r.steps.isEmpty() || r.allIngredients.isEmpty()) return tr("La recette IA doit contenir des ingrédients et des étapes.")
         return try {
             RecipeRules.check(r)?.message ?: RecipeCompat.reasons(r, RobotProfiles.active).firstOrNull()
-                ?: if (r.steps.any { it.machine?.let { m ->
-                        m.program != StepProgram.MANUAL || (m.speed == 0 && m.tempC == 0) || it.weigh != null
-                    } == true }) tr("Les réglages IA doivent être des réglages manuels valides.") else null
+                ?: r.steps.firstNotNullOfOrNull { s -> s.machine?.let { m ->
+                    when {
+                        s.weigh != null || m.program == StepProgram.MANUAL && m.speed == 0 && m.tempC == 0 -> tr("Réglages IA invalides.")
+                        // Un programme : dans les bornes que l'éditeur du robot lui donne.
+                        m.program != StepProgram.MANUAL -> StepSettings.refusal(m, RobotProfiles.active)
+                        else -> null
+                    }
+                } }
         } catch (_: Exception) {
             tr("Réglages IA invalides.")
         }
@@ -851,7 +868,7 @@ object AiRecipes {
         "title" to r.title, "servings" to r.servings, "totalMinutes" to r.totalMinutes,
         "difficulty" to r.difficulty, "language" to r.language,
         "ingredients" to r.allIngredients.map { mapOf("name" to it.name, "qty" to it.qty, "unit" to it.unit, "note" to it.note) },
-        "steps" to r.steps.map { s -> mapOf("text" to s.text, "machine" to s.machine?.let { RecipeCodec.machineMap(it) },
+        "steps" to r.steps.map { s -> mapOf("text" to s.text, "machine" to s.machine?.let { RecipeCodec.machineMap(it) + ("program" to AiPrograms.name(it.program)) },
             "weigh" to s.weigh?.let { mapOf("label" to it.label, "grams" to it.grams) }, "group" to s.group) },
     )
 }

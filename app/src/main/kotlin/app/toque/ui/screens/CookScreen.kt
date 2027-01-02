@@ -674,7 +674,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         }
         if (m.program == StepProgram.TURBO) {
             val t = HoldButton(c, tr("Maintenir pour Turbo"), onDown = {
-                if (!recipe.aiAssisted) a.turboDown(m.accessory)
+                if (turboAllowed()) a.turboDown(m.accessory)
             }, onUp = { a.machine.turboUp() })
             turboBtn = t
             startBtn = t
@@ -1012,7 +1012,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             }
         }
         turboBtn?.let { t ->
-            t.isEnabled = !recipe.aiAssisted && (!s.busy || s.turboActive)
+            t.isEnabled = turboAllowed() && (!s.busy || s.turboActive)
             t.alpha = if (t.isEnabled) 1f else 0.35f
         }
     }
@@ -1135,6 +1135,9 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
 
     /** L'étape affichée attend encore « J'ai vérifié ce réglage ». */
     private fun unchecked(): Boolean = index !in reviewed && recipe.steps.getOrNull(index)?.let { mustReview(it) } != false
+
+    /** Turbo d'une recette IA : comme « Lancer », seulement une fois le réglage vérifié. */
+    private fun turboAllowed(): Boolean = !recipe.aiAssisted || aiProblem == null && !unchecked()
 
     /** Réglage en clair, indépendant de la langue (la clé des réglages adoptés). */
     private fun code(m: StepMachine): String =
