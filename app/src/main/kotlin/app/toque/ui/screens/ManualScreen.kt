@@ -26,6 +26,7 @@ import app.toque.core.machine.Snapshot
 import app.toque.core.recipes.ManualPreset
 import app.toque.core.recipes.ManualPresets
 import app.toque.core.recipes.StepSettings
+import app.toque.ui.Choices
 import app.toque.ui.HoldButton
 import app.toque.ui.Icon
 import app.toque.ui.MachineBar
@@ -33,22 +34,23 @@ import app.toque.ui.MainActivity
 import app.toque.ui.Screen
 import app.toque.ui.TempRing
 import app.toque.ui.Ui
-import app.toque.ui.ValueCard
 import app.toque.ui.ValueKeypad
+import app.toque.ui.ValueRow
 
 /**
  * Cuisson manuelle. Les réglages incompatibles sont corrigés à la saisie (vitesse limitée en
  * chauffe, en sens inverse ou avec le fouet) plutôt que refusés au démarrage ; les règles sont
  * celles de [ManualSettings], partagées avec le téléphone.
  *
- * Pendant une cuisson manuelle (en cours, au démarrage ou en pause), les cartes montrent le réglage
+ * Pendant une cuisson manuelle (en cours, au démarrage ou en pause), les lignes montrent le réglage
  * de la cuisson lu dans l'instantané, qu'il vienne d'ici ou d'un téléphone, sauf pendant une saisie
  * locale le temps que la base l'applique.
  *
- * Avec [onPick], sert à choisir le réglage d'une étape de recette perso : mêmes cartes et mêmes
+ * Avec [onPick], sert à choisir le réglage d'une étape de recette perso : mêmes lignes et mêmes
  * limites de sécurité, mais rien ne démarre ; « Utiliser ce réglage » le renvoie.
  *
- * L'étoile garde le réglage sous un nom ([ManualPresets]) ; [presetName] : le réglage gardé d'où vient [preset].
+ * [presetName] : le réglage gardé ([ManualPresets]) d'où vient [preset] ; une étoile permet alors de le renommer, de le
+ * remplacer ou de le supprimer. Sans lui, pas d'étoile : elle passait pour « favoris ».
  */
 class ManualScreen(
     a: MainActivity,
@@ -82,11 +84,11 @@ class ManualScreen(
     private val accessory get() = set.accessory
     private var selected = 0
 
-    private lateinit var timeCard: ValueCard
-    private lateinit var tempCard: ValueCard
-    private lateinit var speedCard: ValueCard
-    private lateinit var dirRow: LinearLayout
-    private lateinit var accRow: LinearLayout
+    private lateinit var timeRow: ValueRow
+    private lateinit var tempRow: ValueRow
+    private lateinit var speedRow: ValueRow
+    private lateinit var dirs: List<Pair<Boolean, TextView>>
+    private lateinit var accs: List<Pair<Accessory, TextView>>
     private lateinit var ring: TempRing
     private lateinit var weight: TextView
     private lateinit var startBtn: LinearLayout
@@ -94,21 +96,20 @@ class ManualScreen(
     private lateinit var jobRow: LinearLayout
     private lateinit var pauseBtn: LinearLayout
     private lateinit var stopBtn: LinearLayout
-    /** Programme terminé ou arrêté : « OK » l'efface ; il prend la place de « Balance » jusque-là. */
+    /** Programme terminé ou arrêté : « OK » l'efface, à côté de « Démarrer ». */
     private lateinit var okBtn: LinearLayout
-    private lateinit var balanceBtn: LinearLayout
     private lateinit var warmBtn: LinearLayout
     /** « En cours · fin 19:42 », « En pause », « Terminé »… */
     private lateinit var status: TextView
     private val timeFormat = android.text.format.DateFormat.getTimeFormat(a)
-    private lateinit var star: Icon
+    private lateinit var star: View
     private lateinit var hint: TextView
     private lateinit var turbo: HoldButton
     private var live = false
     private var wasLive = false
     /** Le snapshot précédent portait une cuisson manuelle terminée (FINISHED). */
     private var wasEnded = false
-    /** Cuisson manuelle à une phase en cours, au démarrage ou en pause : les cartes la suivent et la règlent. */
+    /** Cuisson manuelle à une phase en cours, au démarrage ou en pause : les lignes la suivent et la règlent. */
     private var following = false
     private var wasFollowing = false
     /** La cuisson suivie a été lancée par cet écran (sinon, sa durée totale devient la durée réglée à la fin). */
@@ -121,92 +122,107 @@ class ManualScreen(
     private var touchedDir = false
     private var configuredSeconds = seconds
     private val pushLive = Runnable { sendAdjust() }
-    /** Jusqu'à cette heure, cartes et anneau montrent le réglage fait ici plutôt que celui de la cuisson en cours. */
+    /** Jusqu'à cette heure, lignes et anneau montrent le réglage fait ici plutôt que celui de la cuisson en cours. */
     private var ownTargetUntil = 0L
 
     override fun build(): View {
-        val root = Ui.horizontal(c, Gravity.TOP)
+        val root = Ui.vertical(c)
         root.setPadding(Ui.u(24), Ui.u(8), Ui.u(24), Ui.u(20))
-        val left = Ui.vertical(c)
-        val cards = Ui.horizontal(c)
-        timeCard = ValueCard(c, tr("Durée"), Icon.Kind.CLOCK)
-        tempCard = ValueCard(c, tr("Température"), Icon.Kind.THERMO)
-        speedCard = ValueCard(c, tr("Vitesse"), Icon.Kind.SPEED)
-        val all = listOf(timeCard, tempCard, speedCard)
-        for ((i, card) in all.withIndex()) {
-            card.onSelect = { selected = i; refresh() }
-            card.onMinus = { change(i, -1) }
-            card.onPlus = { change(i, 1) }
-            card.onEdit = { typeValue(i) }
-            cards.addView(card, LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { if (i < 2) rightMargin = Ui.u(14) })
-        }
-        left.addView(cards, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
+        // Une seule carte, comme un programme ouvert : à gauche ce que le robot mesure, à droite ce qu'on règle.
+        val card = Ui.card(c, 28f)
+        card.orientation = LinearLayout.HORIZONTAL
+        card.gravity = Gravity.CENTER_VERTICAL
+        card.setPadding(Ui.u(28), 0, Ui.u(34), 0)
+        card.addView(measures(), LinearLayout.LayoutParams(Ui.u(312), Ui.MATCH).apply { rightMargin = Ui.u(40) })
+        card.addView(settings(), LinearLayout.LayoutParams(0, Ui.MATCH, 1f))
+        root.addView(card, Ui.lp(h = Ui.MATCH))
+        refresh()
+        return root
+    }
 
-        val options = Ui.horizontal(c)
-        dirRow = Ui.horizontal(c)
-        accRow = Ui.horizontal(c)
-        options.addView(dirRow)
-        options.addView(Ui.spacer(c, w = 12))
-        options.addView(accRow)
-        options.addView(Ui.spacer(c, weight = 1f), LinearLayout.LayoutParams(0, 1, 1f))
-        turbo = HoldButton(c, "Turbo", onDown = {
-            a.turboDown(accessory)
-        }, onUp = { a.machine.turboUp() })
-        options.addView(turbo, Ui.lp(Ui.WRAP, Ui.u(64)))
-        if (onPick != null) turbo.visibility = View.GONE
-        left.addView(options, Ui.lp(Ui.MATCH, Ui.WRAP, t = 16))
-        root.addView(left, LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { rightMargin = Ui.u(20) })
-
-        val right = Ui.vertical(c, Gravity.CENTER_HORIZONTAL)
-        right.background = if (Ui.theme.raisedControls) Ui.reliefSurface(26f) else Ui.round(Ui.SURFACE, 26f)
-        if (Ui.theme.raisedControls) right.elevation = Ui.uf(Ui.theme.cardElevation)
-        right.setPadding(Ui.u(18), Ui.u(14), Ui.u(18), Ui.u(18))
+    /** L'anneau de température, l'état de la cuisson et la balance ; en bas, Turbo, qui ne bouge jamais. */
+    private fun measures(): View {
+        val col = Ui.vertical(c, Gravity.CENTER_HORIZONTAL)
+        // Turbo (64) est centré sur « Démarrer » (76), de l'autre côté de la carte.
+        col.setPadding(0, Ui.u(20), 0, Ui.u(26))
         ring = TempRing(c)
-        right.addView(ring, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
+        col.addView(ring, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
         status = Ui.text(c, "", 20f, Ui.TEXT2, Ui.MEDIUM).apply { gravity = Gravity.CENTER; visibility = View.GONE }
-        right.addView(status, Ui.lp(Ui.MATCH, Ui.WRAP, t = 2))
+        col.addView(status, Ui.lp(Ui.MATCH, Ui.WRAP, t = 2))
         weight = Ui.text(c, "", 18f, Ui.TEXT2)
-        right.addView(weight, Ui.lp(Ui.WRAP, Ui.WRAP, t = 2))
+        weight.setPadding(Ui.u(16), Ui.u(6), Ui.u(16), Ui.u(6))
+        weight.background = Ui.pressable(Ui.round(0, 18f), 18f)
+        weight.setOnClickListener { a.push(ScaleScreen(a)) }
+        col.addView(weight, Ui.lp(Ui.WRAP, Ui.WRAP, t = 2))
         hint = Ui.text(c, "", 16f, Ui.WARN).apply { gravity = Gravity.CENTER }
-        right.addView(hint, Ui.lp(Ui.MATCH, Ui.WRAP, t = 8))
-        balanceBtn = Ui.button(c, tr("Balance"), Ui.Style.SECONDARY, Icon.Kind.SCALE, height = 64, textSize = 18f) { a.push(ScaleScreen(a)) }
+        col.addView(hint, Ui.lp(Ui.MATCH, Ui.WRAP, t = 2))
+        warmBtn = Ui.button(c, tr("Garder au chaud"), Ui.Style.SECONDARY, Icon.Kind.THERMO, height = 64, textSize = 18f) { a.keepWarm() }
+        warmBtn.visibility = View.GONE
+        col.addView(warmBtn, Ui.lp(Ui.MATCH, Ui.WRAP, t = 8))
         val tools = Ui.horizontal(c)
-        tools.addView(balanceBtn, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-        okBtn = Ui.button(c, "OK", Ui.Style.SECONDARY, Icon.Kind.CHECK, height = 64, textSize = 18f) { a.machine.clearFinished() }
-        okBtn.visibility = View.GONE
-        tools.addView(okBtn, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-        star = Icon(c, if (presetName == null) Icon.Kind.STAR else Icon.Kind.STAR_FILLED, if (presetName == null) Ui.TEXT else Ui.ACCENT)
-        if (onPick == null) tools.addView(FrameLayout(c).apply {
-            addView(star, Ui.flp(Ui.u(28), Ui.u(28), Gravity.CENTER))
+        turbo = HoldButton(c, "Turbo", onDown = { a.turboDown(accessory) }, onUp = { a.machine.turboUp() })
+        tools.addView(turbo, LinearLayout.LayoutParams(0, Ui.u(64), 1f))
+        star = FrameLayout(c).apply {
+            addView(Icon(c, Icon.Kind.STAR_FILLED, Ui.ACCENT), Ui.flp(Ui.u(28), Ui.u(28), Gravity.CENTER))
             background = Ui.pressable(Ui.round(Ui.SURFACE3, 32f), 32f)
             contentDescription = tr("Garder ce réglage")
             isClickable = true
             setOnClickListener { keepPreset() }
-        }, LinearLayout.LayoutParams(Ui.u(64), Ui.u(64)).apply { leftMargin = Ui.u(8) })
-        right.addView(tools, Ui.lp(Ui.MATCH, Ui.WRAP, t = 8))
-        startBtn = if (onPick != null) Ui.button(c, tr("Utiliser ce réglage"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 80, textSize = 22f) { start() }
-        else Ui.button(c, tr("Démarrer"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 80, textSize = 24f) { start() }
-        warmBtn = Ui.button(c, tr("Garder au chaud"), Ui.Style.SECONDARY, Icon.Kind.THERMO, height = 64, textSize = 18f) { a.keepWarm() }
-        warmBtn.visibility = View.GONE
-        right.addView(warmBtn, Ui.lp(Ui.MATCH, Ui.WRAP, t = 8))
+            visibility = if (presetName == null) View.GONE else View.VISIBLE
+        }
+        tools.addView(star, LinearLayout.LayoutParams(Ui.u(64), Ui.u(64)).apply { leftMargin = Ui.u(10) })
+        // Le réglage d'une étape de recette : rien ne tourne d'ici et rien n'est gardé.
+        if (onPick != null) tools.visibility = View.GONE
+        col.addView(tools, Ui.lp(Ui.MATCH, Ui.WRAP, t = 10))
+        return col
+    }
+
+    /** Une ligne par réglage, le sens et l'accessoire, puis « Démarrer » (ou Pause et Stop pendant la cuisson). */
+    private fun settings(): View {
+        val col = Ui.vertical(c)
+        col.setPadding(0, Ui.u(20), 0, Ui.u(20))
+        timeRow = ValueRow(c, tr("Durée"), tr("Durée") + " ") { change(0, it) }
+        tempRow = ValueRow(c, tr("Température"), tr("Température") + " ") { change(1, it) }
+        speedRow = ValueRow(c, tr("Vitesse"), tr("Vitesse") + " ") { change(2, it) }
+        for ((i, row) in listOf(timeRow, tempRow, speedRow).withIndex()) {
+            row.onSelect = { selected = i; refresh() }
+            row.onEdit = { typeValue(i) }
+            // Les lignes se partagent la hauteur : plus serrées quand la barre d'un autre programme est là.
+            row.setPadding(0, 0, 0, 0)
+            col.addView(row, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
+            col.addView(Ui.divider(c))
+        }
+        val options = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
+        options.setPadding(0, Ui.u(14), 0, 0)
+        dirs = listOf(false to tr("Sens normal"), true to tr("Inverse")).map { (r, label) -> r to Choices.add(options, label, 1.4f) { setReverse(r) } }
+        options.addView(View(c).apply { setBackgroundColor(Ui.TEXT3); alpha = 0.35f },
+            LinearLayout.LayoutParams(maxOf(1, Ui.u(1.5f)), Ui.u(28)).apply { leftMargin = Ui.u(12); rightMargin = Ui.u(12) })
+        accs = listOf(Accessory.BLADE, Accessory.WHISK).map { it to Choices.add(options, it.label) { setAccessory(it) } }
+        col.addView(options, Ui.lp())
+
+        val bottom = Ui.horizontal(c)
+        okBtn = Ui.button(c, "OK", Ui.Style.SECONDARY, Icon.Kind.CHECK, height = 76, textSize = 20f) { a.machine.clearFinished() }
+        okBtn.visibility = View.GONE
+        bottom.addView(okBtn, LinearLayout.LayoutParams(Ui.u(150), Ui.WRAP).apply { rightMargin = Ui.u(12) })
+        startBtn = if (onPick != null) Ui.button(c, tr("Utiliser ce réglage"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 76, textSize = 23f) { start() }
+        else Ui.button(c, tr("Démarrer"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 76, textSize = 25f) { start() }
+        bottom.addView(startBtn, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         jobRow = Ui.horizontal(c)
-        pauseBtn = Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.PAUSE, height = 80, textSize = 28f) { a.pauseOrResume(a.snapshot) }
-        stopBtn = Ui.button(c, "", Ui.Style.DANGER, Icon.Kind.STOP, height = 80, textSize = 28f) { a.machine.stop() }
+        pauseBtn = Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.PAUSE, height = 76, textSize = 28f) { a.pauseOrResume(a.snapshot) }
+        stopBtn = Ui.button(c, "", Ui.Style.DANGER, Icon.Kind.STOP, height = 76, textSize = 28f) { a.machine.stop() }
         stopBtn.contentDescription = tr("Arrêter")
-        jobRow.addView(pauseBtn, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(10) })
+        jobRow.addView(pauseBtn, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(12) })
         jobRow.addView(stopBtn, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         jobRow.visibility = View.GONE
-        right.addView(jobRow, Ui.lp(Ui.MATCH, Ui.WRAP, t = 12))
-        right.addView(startBtn, Ui.lp(Ui.MATCH, Ui.WRAP, t = 12))
-        root.addView(right, LinearLayout.LayoutParams(Ui.u(300), Ui.MATCH))
-        refresh()
-        return root
+        bottom.addView(jobRow, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        col.addView(bottom, Ui.lp(t = 18))
+        return col
     }
 
     private fun change(card: Int, dir: Int) = applyEdit(card, set.change(card, dir))
 
     /**
-     * Le pavé numérique d'une carte déjà choisie (0 durée, 1 température, 2 vitesse) : la valeur tapée est
+     * Le pavé numérique d'une ligne déjà choisie (0 durée, 1 température, 2 vitesse) : la valeur tapée est
      * ramenée dans les règles de la molette, chaque correction dite par un message, puis suit le même chemin.
      */
     private fun typeValue(card: Int) {
@@ -267,7 +283,7 @@ class ManualScreen(
 
     // ------------------------------------------------------------------ réglages gardés
 
-    /** Le réglage affiché, avec sa durée entière (pendant une cuisson, la carte Durée montre le temps restant). */
+    /** Le réglage affiché, avec sa durée entière (pendant une cuisson, la ligne Durée montre le temps restant). */
     private fun shownPreset() = StepSettings.manualPicked(if (following) set.copy(seconds = configuredSeconds) else set)
 
     /** Nom du réglage à garder ; sur un réglage déjà gardé, le remplace, le renomme ou le supprime. */
@@ -328,8 +344,7 @@ class ManualScreen(
 
     private fun showPreset(name: String?) {
         presetName = name
-        star.kind = if (name == null) Icon.Kind.STAR else Icon.Kind.STAR_FILLED
-        star.color = if (name == null) Ui.TEXT else Ui.ACCENT
+        star.visibility = if (name == null) View.GONE else View.VISIBLE
         a.refreshTitle()
     }
 
@@ -368,7 +383,7 @@ class ManualScreen(
         if (sp == null && tl == null && rv == null && total == null) return
         // Smart, 40 °C : le niveau de sa table part avec la température.
         val sl = if (tl != null) smartLevel else null
-        // L'instantané qui suivra la réponse porte le réglage : les cartes l'attendent encore un peu.
+        // L'instantané qui suivra la réponse porte le réglage : les lignes l'attendent encore un peu.
         ownTargetUntil = maxOf(ownTargetUntil, SystemClock.uptimeMillis() + 1_500)
         a.machine.adjust(sp, tl, rv, total, s.hotBlendConfirmed, sl) { v ->
             if (!v.ok && v.has(SafetyPolicy.HOT_BLEND)) {
@@ -387,7 +402,7 @@ class ManualScreen(
         }
     }
 
-    /** Refus : les cartes reprennent aussitôt le réglage de la cuisson. */
+    /** Refus : les lignes reprennent aussitôt le réglage de la cuisson. */
     private fun resync() {
         if (pendingEdit) return
         ownTargetUntil = 0L
@@ -395,30 +410,18 @@ class ManualScreen(
     }
 
     private fun refresh() {
-        val maxS = if (speed > 6) "max 15 min" else "max 99 min"
-        timeCard.set(Ui.clock(seconds * 1000L), "", if (live && !pendingEdit) tr("restant") else maxS)
-        if (tempLevel == 0) tempCard.set("—", "", tr("Sans chauffe"), Ui.TEXT2)
-        else {
-            val t = tempC
-            tempCard.set("$t", "°C", if (t >= 100) tr("Ébullition") else if (t >= 60) tr("Cuisson") else tr("Tiédir"), Ui.tempColor(t))
-        }
-        speedCard.set("$speed", "", when (speed) {
-            0 -> tr("Sans mélange")
-            1 -> tr("Mijoter")
-            2, 3 -> tr("Mélanger")
-            in 4..6 -> tr("Hacher")
-            else -> tr("Mixer")
-        } + if (reverse && speed > 0) " · " + tr("inverse") else "")
-        timeCard.select(selected == 0)
-        tempCard.select(selected == 1)
-        speedCard.select(selected == 2)
+        timeRow.set(Ui.clock(seconds * 1000L))
+        if (tempLevel == 0) tempRow.set("—") else tempRow.set("$tempC", "°C")
+        speedRow.set("$speed")
+        timeRow.choose(selected == 0)
+        tempRow.choose(selected == 1)
+        speedRow.choose(selected == 2)
 
-        dirRow.removeAllViews()
-        dirRow.alpha = if (speed == 0) 0.35f else 1f
-        dirRow.addView(Ui.segments(c, listOf(tr("Sens normal"), tr("Inverse")), if (reverse) 1 else 0) { setReverse(it == 1) })
-        accRow.removeAllViews()
-        val tools = listOf(Accessory.BLADE, Accessory.WHISK)
-        accRow.addView(Ui.segments(c, tools.map { it.label }, tools.indexOf(accessory)) { setAccessory(tools[it]) })
+        for ((r, t) in dirs) {
+            Choices.paint(t, r == reverse)
+            t.alpha = if (speed == 0) 0.35f else 1f
+        }
+        for ((acc, t) in accs) Choices.paint(t, acc == accessory)
 
         // Pour une étape de recette, le bol d'aujourd'hui ne compte pas.
         val bowl = if (onPick == null && a.snapshot.hasSample) a.snapshot.actualTempC else null
@@ -429,7 +432,7 @@ class ManualScreen(
     }
 
     /**
-     * Anneau : température mesurée et repère de consigne. Le repère suit la carte Température dès
+     * Anneau : température mesurée et repère de consigne. Le repère suit la ligne Température dès
      * l'appui, sans attendre la prochaine trame de la base (jusqu'à une seconde au repos) ; en
      * cuisson, il revient à la consigne du programme une fois le réglage appliqué.
      */
@@ -459,11 +462,11 @@ class ManualScreen(
         val manualJob = s.kind?.name == "MANUAL" && (s.state == JobState.RUNNING || s.state == JobState.STARTING || s.state == JobState.PAUSED)
         live = manualJob && s.state != JobState.PAUSED
         following = manualJob && s.phaseCount == 1
-        tempCard.repeatEnabled = !live
-        speedCard.repeatEnabled = !live
+        tempRow.repeatEnabled = !live
+        speedRow.repeatEnabled = !live
         val editing = pendingEdit || SystemClock.uptimeMillis() < ownTargetUntil
         if (following && !editing) {
-            // Le réglage de la cuisson, d'où qu'il vienne (cet écran, un téléphone) ; la carte Durée
+            // Le réglage de la cuisson, d'où qu'il vienne (cet écran, un téléphone) ; la ligne Durée
             // affiche le temps restant.
             val remaining = ((s.remainingMs + 999) / 1000).toInt().coerceAtLeast(1)
             val acc = runCatching { Accessory.valueOf(s.accessory) }.getOrElse { accessory }
@@ -474,7 +477,7 @@ class ManualScreen(
             if (job != set || !wasFollowing) {
                 val onlyTime = job.copy(seconds = seconds) == set
                 set = job
-                if (onlyTime) timeCard.set(Ui.clock(seconds * 1000L), "", tr("restant")) else refresh()
+                if (onlyTime) timeRow.set(Ui.clock(seconds * 1000L)) else refresh()
             }
         }
         if (wasLive && !live && !manualJob) {
@@ -495,7 +498,7 @@ class ManualScreen(
     }
 
     /**
-     * Une cuisson manuelle se commande ici : temps, vitesse et température sont déjà sur les cartes, la barre du bas ne
+     * Une cuisson manuelle se commande ici : temps, vitesse et température sont déjà sur ses lignes, la barre du bas ne
      * ferait que les répéter. Un autre programme, plusieurs phases ou une alerte gardent la barre. Turbo : le bouton Stop
      * remplace la barre, l'écran ne bouge pas sous le doigt.
      */
@@ -513,7 +516,6 @@ class ManualScreen(
         pauseBtn.contentDescription = if (paused) tr("Reprendre") else tr("Pause")
         val done = mine && ended && !s.turboActive
         okBtn.visibility = if (done) View.VISIBLE else View.GONE
-        balanceBtn.visibility = if (done) View.GONE else View.VISIBLE
         warmBtn.visibility = if (mine && MachineBar.offersKeepWarm(s, a.guiding)) View.VISIBLE else View.GONE
         status.visibility = if (mine) View.VISIBLE else View.GONE
         if (!mine) return

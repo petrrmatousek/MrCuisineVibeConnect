@@ -11,94 +11,79 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import app.toque.core.i18n.tr
 
-/** Carte de réglage : libellé, grande valeur, boutons − / +, sélection pour le bouton rotatif. */
-class ValueCard(c: Context, label: String, icon: Icon.Kind) : LinearLayout(c) {
-    private val valueView = Ui.text(c, "", 64f, Ui.TEXT, Ui.LIGHT)
-    private val unitView = Ui.text(c, "", 22f, Ui.TEXT2, Ui.LIGHT)
-    // « Pomalé vaření · zpětný chod » : rapetissé plutôt que coupé.
-    private val subView = Ui.fitText(c, 16f, 12f, Ui.TEXT3)
-    private val iconView = Icon(c, icon, Ui.TEXT2)
-    /** Le rond de l'icône : plein, de la couleur choisie, sur la carte que tient la molette. */
-    private val badge = android.widget.FrameLayout(c)
-    private val minus: View
-    private val plus: View
-    var onMinus: () -> Unit = {}
-    var onPlus: () -> Unit = {}
+/** Des valeurs au choix dans la carte d'un réglage ; celle qui est prise est pleine. */
+object Choices {
+    fun add(row: LinearLayout, label: String, weight: Float = 1f, onPick: () -> Unit): TextView {
+        val t = Ui.fitText(row.context, 18f, 12f, Ui.TEXT, Ui.MEDIUM)
+        t.text = label
+        t.gravity = Gravity.CENTER
+        t.setPadding(Ui.u(8), 0, Ui.u(8), 0)
+        t.isClickable = true
+        t.setOnClickListener { onPick() }
+        row.addView(t, LinearLayout.LayoutParams(0, Ui.u(54), weight))
+        return t
+    }
+
+    fun paint(t: TextView, on: Boolean) {
+        t.setTextColor(if (on) Ui.ON_ACCENT else Ui.TEXT2)
+        t.background = Ui.pressable(Ui.round(if (on) Ui.ACCENT else 0, 27f), 27f)
+        t.isSelected = on
+    }
+}
+
+/**
+ * Une ligne de réglage (programmes, cuisson manuelle) : son nom, puis − valeur +. Un appui sur la ligne la donne à la
+ * molette ([onSelect]) ; sur la ligne déjà choisie, il ouvre [onEdit], le pavé numérique.
+ */
+class ValueRow(c: Context, name: String, described: String = "", change: (Int) -> Unit) : LinearLayout(c) {
+    private val value = Ui.text(c, "", 46f, Ui.TEXT, Ui.LIGHT)
+    private val unit = Ui.text(c, "", 20f, Ui.TEXT2, Ui.LIGHT)
+    private val buttons: List<View>
     var onSelect: () -> Unit = {}
-    /**
-     * Saisie directe de la valeur au pavé numérique : un appui sur la carte déjà choisie l'ouvre ;
-     * null : l'appui ne fait que choisir la carte.
-     */
     var onEdit: (() -> Unit)? = null
     /** Répétition à l'appui long (désactivée pendant une cuisson pour vitesse et température). */
     var repeatEnabled = true
-    private var isSel = false
-    private var editable = true
+    /** La molette tient cette ligne. */
+    private var chosen = false
 
     init {
-        orientation = VERTICAL
-        setPadding(Ui.u(20), Ui.u(18), Ui.u(20), Ui.u(16))
-        val head = Ui.horizontal(c)
-        badge.addView(iconView, Ui.flp(Ui.u(22), Ui.u(22), Gravity.CENTER))
-        head.addView(badge, LayoutParams(Ui.u(38), Ui.u(38)).apply { rightMargin = Ui.u(10) })
-        // « GESCHWINDIGKEIT » passait à la ligne (#59) : le texte rapetisse plutôt.
-        head.addView(Ui.fitText(c, 19f, 12f, Ui.TEXT, Ui.MEDIUM).apply { text = label }, LayoutParams(0, Ui.WRAP, 1f))
-        addView(head)
-        val row = Ui.horizontal(c, Gravity.BOTTOM)
-        row.addView(valueView)
-        row.addView(unitView, Ui.lp(Ui.WRAP, Ui.WRAP, l = 6, b = 10))
-        addView(Ui.spacer(c, h = 0, weight = 1f))
-        addView(row, Ui.lp())
-        addView(subView, Ui.lp(t = 2))
-        addView(Ui.spacer(c, h = 0, weight = 1f))
-        val buttons = Ui.horizontal(c)
-        minus = Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.MINUS, height = 60) { onSelect(); onMinus() }
-        plus = Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.PLUS, height = 60) { onSelect(); onPlus() }
-        repeatOnHold(minus, { repeatEnabled }) { onMinus() }
-        repeatOnHold(plus, { repeatEnabled }) { onPlus() }
-        // − et + forment une seule pièce, un trait entre les deux ; les thèmes en relief gardent deux boutons.
-        val joined = !Ui.theme.raisedControls
-        if (joined) {
-            buttons.background = Ui.round(Ui.SURFACE3, 30f)
-            for (b in listOf(minus, plus)) b.background = Ui.pressable(Ui.round(0, 30f), 30f)
+        orientation = HORIZONTAL
+        setGravity(Gravity.CENTER_VERTICAL)
+        setPadding(0, Ui.u(10), 0, Ui.u(10))
+        addView(Ui.fitText(c, 20f, 13f, Ui.TEXT).apply { text = name }, LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(8) })
+        buttons = listOf(-1, 1).map { dir ->
+            fun go() { onSelect(); change(dir) }
+            Ui.button(c, "", Ui.Style.SECONDARY, if (dir < 0) Icon.Kind.MINUS else Icon.Kind.PLUS, height = 64, padH = 0) { go() }.also {
+                it.contentDescription = described + if (dir < 0) "−" else "+"
+                repeatOnHold(it, { repeatEnabled }) { go() }
+            }
         }
-        buttons.addView(minus, LayoutParams(0, Ui.u(60), 1f).apply { if (!joined) rightMargin = Ui.u(10) })
-        if (joined) buttons.addView(View(c).apply { setBackgroundColor(Ui.TEXT3); alpha = 0.35f }, LayoutParams(maxOf(1, Ui.u(1.5f)), Ui.u(26)))
-        buttons.addView(plus, LayoutParams(0, Ui.u(60), 1f))
-        addView(buttons, Ui.lp(t = 14))
+        val middle = Ui.horizontal(c, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM)
+        middle.addView(value)
+        middle.addView(unit, Ui.lp(Ui.WRAP, Ui.WRAP, l = 6, b = 8))
+        addView(buttons[0], LayoutParams(Ui.u(64), Ui.u(64)))
+        addView(middle, LayoutParams(Ui.u(210), Ui.WRAP))
+        addView(buttons[1], LayoutParams(Ui.u(64), Ui.u(64)))
         isClickable = true
         setOnClickListener {
             val edit = onEdit
-            if (isSel && editable && edit != null) edit() else onSelect()
+            if (chosen && edit != null) edit() else onSelect()
         }
-        refreshBg()
     }
 
-    fun set(value: String, unit: String = "", sub: String = "", color: Int = Ui.TEXT) {
-        valueView.text = value
-        valueView.setTextColor(color)
-        unitView.text = unit
-        subView.text = sub
+    fun set(v: String, u: String = "") {
+        Ui.setText(value, v)
+        Ui.setText(unit, u)
     }
 
-    fun select(sel: Boolean) {
-        if (sel == isSel) return
-        isSel = sel
-        refreshBg()
+    /** [shown] : la valeur prend la couleur choisie ; inutile quand la ligne est seule. */
+    fun choose(on: Boolean, shown: Boolean = on) {
+        chosen = on
+        value.setTextColor(if (shown) { if (Ui.light) Ui.ACCENT_INK else Ui.ACCENT } else Ui.TEXT)
     }
 
     fun setEditable(on: Boolean) {
-        editable = on
-        Ui.setButtonEnabled(minus, on)
-        Ui.setButtonEnabled(plus, on)
-    }
-
-    private fun refreshBg() {
-        background = if (Ui.theme.raisedControls) Ui.reliefSurface(26f, selected = isSel)
-            else Ui.round(Ui.SURFACE, 26f, if (!isSel) Ui.STROKE else if (Ui.light) Ui.ACCENT_INK else Ui.ACCENT, if (isSel) 2.5f else 1f)
-        if (Ui.theme.raisedControls) elevation = Ui.uf(Ui.theme.cardElevation)
-        badge.background = Ui.round(if (isSel) Ui.ACCENT else Ui.SURFACE3, 19f)
-        iconView.color = if (isSel) Ui.ON_ACCENT else Ui.TEXT
+        for (b in buttons) Ui.setButtonEnabled(b, on)
     }
 
     companion object {

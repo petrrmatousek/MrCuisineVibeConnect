@@ -230,7 +230,11 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         segments = Ui.horizontal(c)
         root.addView(segments, Ui.lp(Ui.MATCH, Ui.u(6), b = 14))
 
-        val body = Ui.horizontal(c, Gravity.TOP)
+        // Une seule carte, comme un programme ouvert : à gauche l'étape à lire, à droite son réglage et « Lancer ».
+        val body = Ui.card(c, 28f)
+        body.orientation = LinearLayout.HORIZONTAL
+        body.gravity = Gravity.TOP
+        body.setPadding(Ui.u(28), Ui.u(14), Ui.u(28), Ui.u(16))
         val left = Ui.vertical(c)
         counter = Ui.text(c, "", 17f, Ui.TEXT2, Ui.MEDIUM).apply { letterSpacing = 0.06f }
         // « Ingrédients » à côté du numéro d'étape, sur les étapes machine (le panneau d'une étape à la main a le sien).
@@ -251,7 +255,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         left.addView(Ui.scroll(c, text), LinearLayout.LayoutParams(Ui.MATCH, 0, 1f).apply { topMargin = Ui.u(4) })
 
         weighBox = Ui.vertical(c)
-        weighBox.background = Ui.round(Ui.SURFACE, 22f)
+        weighBox.background = Ui.round(Ui.SURFACE2, 22f)
         weighBox.setPadding(Ui.u(20), Ui.u(14), Ui.u(16), Ui.u(14))
         weighBox.isClickable = true
         weighBox.setOnClickListener {
@@ -279,8 +283,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         left.addView(weighBox, Ui.lp(t = 12))
 
         upcoming = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
-        upcoming.setPadding(Ui.u(16), 0, Ui.u(12), 0)
-        upcoming.background = Ui.pressable(Ui.round(Ui.SURFACE, 16f), 16f)
+        upcoming.background = Ui.pressable(Ui.round(0, 16f), 16f)
         upcoming.isClickable = true
         upcoming.contentDescription = tr("Étapes suivantes")
         upcoming.setOnClickListener { NextSteps.show(a, recipe, index) { machine(it) } }
@@ -301,12 +304,10 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         nav.addView(nextBtn)
         left.addView(nav, Ui.lp(t = 14))
 
-        body.addView(left, LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { rightMargin = Ui.u(22) })
+        body.addView(left, LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { rightMargin = Ui.u(40) })
 
         panel = Ui.vertical(c)
-        panel.background = Ui.round(Ui.SURFACE, 26f)
-        panel.setPadding(Ui.u(22), Ui.u(18), Ui.u(22), Ui.u(16))
-        body.addView(panel, LinearLayout.LayoutParams(Ui.u(340), Ui.MATCH))
+        body.addView(panel, LinearLayout.LayoutParams(Ui.u(320), Ui.MATCH))
         root.addView(body, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
         render()
         return root
@@ -550,7 +551,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         val reviewTitle = toReview && m.program == StepProgram.MANUAL
         // Haut du panneau (titre, réglages, enchaînement, avertissement) : défile s'il manque de la
         // place (barre de programme en cours affichée), les boutons restent toujours visibles en bas.
-        val info = Ui.vertical(c)
+        val info = Ui.vertical(c, Gravity.CENTER_VERTICAL)
         val head = Ui.horizontal(c)
         val badge = FrameLayout(c)
         badge.background = Ui.round(Ui.ACCENT_DIM, 24f)
@@ -579,17 +580,25 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         // À vérifier : le titre le dit. Proposition : sans titre, la place va à ce que demande la
         // recette, au refus et au bouton.
         if (reviewTitle) info.addView(Ui.text(c, tr("Réglage à vérifier"), 20f, Ui.WARN, Ui.MEDIUM))
-        else if (proposal == null) info.addView(head)
+        // Un réglage manuel se passe de titre : ses lignes disent tout.
+        else if (proposal == null && m.program != StepProgram.MANUAL) info.addView(head)
         if (index in adopted) info.addView(adaptedRow(orig, m), Ui.lp(t = 12))
 
         val grid = Ui.vertical(c)
-        fun line(icon: Icon.Kind, label: String, value: String, color: Int = Ui.TEXT): TextView {
-            val r = Ui.horizontal(c)
-            r.addView(Icon(c, icon, Ui.TEXT2), LinearLayout.LayoutParams(Ui.u(22), Ui.u(22)).apply { rightMargin = Ui.u(10) })
-            r.addView(Ui.text(c, label, 17f, Ui.TEXT2), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-            val v = Ui.text(c, value, 24f, color, Ui.LIGHT)
+        // Plus serré quand un bouton de plus (« J'ai vérifié ce réglage ») prend la place.
+        val pad = Ui.u(if (toReview) 5 else 11)
+        fun line(label: String, value: String, size: Float = 32f): TextView {
+            val r = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
+            r.setPadding(0, pad, 0, pad)
+            r.minimumHeight = Ui.u(if (toReview) 44 else 62)
+            r.addView(Ui.fitText(c, 20f, 13f, Ui.TEXT).apply { text = label }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(8) })
+            val v = Ui.text(c, value, if (toReview) minOf(size, 26f) else size, Ui.TEXT, Ui.LIGHT)
             r.addView(v)
-            grid.addView(r, Ui.lp(t = 10))
+            // Le trait va avec sa ligne : il disparaît avec elle (« Sens »).
+            val box = Ui.vertical(c)
+            if (grid.childCount > 0) box.addView(Ui.divider(c))
+            box.addView(r)
+            grid.addView(box, Ui.lp())
             return v
         }
         lineTime = null
@@ -601,18 +610,17 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             grid.addView(Ui.text(c, tr("La recette demande :"), 16f, Ui.TEXT2))
             grid.addView(Ui.text(c, PermittedSetting.asked(orig), 22f, Ui.TEXT, Ui.LIGHT).apply { setLineSpacing(0f, 1.1f) }, Ui.lp(t = 2))
         } else if (m.program == StepProgram.TURBO) {
-            line(Icon.Kind.BOLT, tr("Impulsions"), if (m.pulses > 0) "× ${m.pulses}" else tr("au besoin"))
+            line(tr("Impulsions"), if (m.pulses > 0) "× ${m.pulses}" else tr("au besoin"))
         } else {
-            lineTime = line(Icon.Kind.CLOCK, tr("Durée"), Ui.duration(m.seconds))
+            lineTime = line(tr("Durée"), Ui.duration(m.seconds))
             if (m.program == StepProgram.MANUAL) {
-                lineTemp = line(Icon.Kind.THERMO, tr("Température"), if (m.tempC > 0) "${Mcc.celsiusForLevel(m.temperatureLevel)} °C" else "—",
-                    if (m.tempC > 0) Ui.tempColor(m.tempC) else Ui.TEXT2)
-                lineSpeed = line(Icon.Kind.SPEED, tr("Vitesse"), "${m.speed}")
+                lineTemp = line(tr("Température"), if (m.tempC > 0) "${Mcc.celsiusForLevel(m.temperatureLevel)} °C" else "—")
+                lineSpeed = line(tr("Vitesse"), "${m.speed}")
                 // Toujours construite : un téléphone peut passer l'étape en cours en sens inverse.
-                lineDir = (line(Icon.Kind.REVERSE, tr("Sens"), tr("Inverse"), Ui.COOL).parent as View).apply {
+                lineDir = (line(tr("Sens"), tr("Inverse"), 21f).parent.parent as View).apply {
                     visibility = if (m.reverse) View.VISIBLE else View.GONE
                 }
-                if (m.accessory == Accessory.WHISK) line(Icon.Kind.WHISK, tr("Accessoire"), Accessory.WHISK.label, Ui.WARN)
+                if (m.accessory == Accessory.WHISK) line(tr("Accessoire"), Accessory.WHISK.label, 21f)
             }
         }
         info.addView(grid, Ui.lp(t = 6))
@@ -670,9 +678,9 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             }, onUp = { a.machine.turboUp() })
             turboBtn = t
             startBtn = t
-            panel.addView(t, Ui.lp(Ui.MATCH, Ui.u(70)))
+            panel.addView(t, Ui.lp(Ui.MATCH, Ui.u(76)))
         } else {
-            startBtn = Ui.button(c, tr("Lancer"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 66, textSize = 23f) { launch() }
+            startBtn = Ui.button(c, tr("Lancer"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 76, textSize = 25f) { launch() }
             panel.addView(startBtn)
         }
         if (m.program == StepProgram.MANUAL && aiProblem == null) {
@@ -765,12 +773,8 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             // Pas de bouton « Étape suivante » : « Suivant », juste en dessous, passe déjà à la suite (comme la molette).
             panel.addView(box, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
         } else {
-            val top = Ui.horizontal(c, Gravity.TOP)
-            top.addView(Icon(c, Icon.Kind.CHECK, Ui.TEXT3), LinearLayout.LayoutParams(Ui.u(18), Ui.u(18)).apply { rightMargin = Ui.u(8) })
-            top.addView(Ui.ellipsize(Ui.text(c, noMachine, 16f, Ui.TEXT2), 2), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-            panel.addView(top)
             if (matched.isNotEmpty()) {
-                panel.addView(Ui.text(c, tr("Pour cette étape"), 20f, Ui.TEXT, Ui.MEDIUM), Ui.lp(t = 14))
+                panel.addView(Ui.text(c, tr("Pour cette étape"), 20f, Ui.TEXT, Ui.MEDIUM), Ui.lp(t = 12))
                 val list = Ui.vertical(c)
                 for (k in matched) {
                     val i = all[k]
@@ -1023,7 +1027,6 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         lineTemp?.let {
             val t = Mcc.celsiusForLevel(level)
             setIfChanged(it, if (level > 0) "$t °C" else "—")
-            it.setTextColor(if (level > 0) Ui.tempColor(t) else Ui.TEXT2)
         }
         lineSpeed?.let { setIfChanged(it, "$speed") }
         lineDir?.visibility = if (reverse && speed > 0) View.VISIBLE else View.GONE

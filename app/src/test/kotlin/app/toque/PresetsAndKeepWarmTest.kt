@@ -20,6 +20,7 @@ import app.toque.core.recipes.RecipeSource
 import app.toque.core.recipes.Step
 import app.toque.core.recipes.Weigh
 import app.toque.core.machine.JobState
+import app.toque.core.recipes.ManualPreset
 import app.toque.core.recipes.ManualPresets
 import app.toque.core.recipes.StepMachine
 import app.toque.core.robot.Feature
@@ -174,7 +175,13 @@ class PresetsAndKeepWarmTest {
 
     @Test fun aSettingIsKeptOpenedRenamedAndRemoved() {
         start()
-        activity.push(ManualScreen(activity, StepMachine(seconds = 720, speed = 1, tempC = 90)))
+        // Une cuisson manuelle ordinaire n'a pas d'étoile ; un réglage gardé l'a, pour le renommer ou le supprimer.
+        activity.push(ManualScreen(activity))
+        layout()
+        assertTrue(all(decor, View::class.java).none { it.isShown && it.contentDescription == "Garder ce réglage" })
+        activity.back()
+        app.prefs.manualPresets = ManualPresets.encode(listOf(ManualPreset("Bouillie", StepMachine(seconds = 720, speed = 1, tempC = 90))))
+        activity.push(ManualScreen(activity, StepMachine(seconds = 720, speed = 1, tempC = 90), presetName = "Bouillie"))
         layout()
         press(star())
         all(decor, EditText::class.java).single { it.isShown }.setText(" Porridge ")
@@ -558,6 +565,36 @@ class PresetsAndKeepWarmTest {
         activity.push(MealieLinkScreen(activity))
         layout()
         assertEquals(0, scale().size)
+    }
+
+    /** Cuisson manuelle : la ligne touchée va à la molette, un second appui ouvre le pavé ; Pause et Stop prennent la place de « Démarrer ». */
+    @Test fun manualCookingSetsTheLineThatWasTouched() {
+        start()
+        val manual = ManualScreen(activity, StepMachine(seconds = 600, tempC = 90, speed = 2))
+        activity.push(manual)
+        layout()
+        fun line(name: String): View = texts(name).single().parent as View
+        manual.onKnob(1)
+        layout()
+        assertEquals(0, texts("10:00").size)
+        press(line("Température"))
+        manual.onKnob(1)
+        layout()
+        assertEquals(1, texts("95").size)
+        press(described("Vitesse +"))
+        assertEquals(1, texts("3").size)
+        press(line("Vitesse"))
+        assertNotNull("pavé", texts("Annuler").firstOrNull())
+        activity.closeOverlay()
+        layout()
+        // Turbo ne bouge pas sous le doigt quand « Relâchez pour arrêter » et Stop apparaissent.
+        val turbo = texts("Turbo").single().parent as View
+        fun place() = android.graphics.Rect().also { turbo.getGlobalVisibleRect(it) }
+        val before = place()
+        manual.onSnapshot(app.machine.snapshot.copy(turboActive = true))
+        layout()
+        assertEquals(before, place())
+        assertTrue(described("Arrêter").isShown)
     }
 
     /** Molette : tourner choisit, appuyer ouvre ; un double appui n'a rien lancé, l'appui suivant démarre. */

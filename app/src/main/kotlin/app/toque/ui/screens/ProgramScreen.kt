@@ -8,13 +8,14 @@ import android.widget.TextView
 import app.toque.core.i18n.tr
 import app.toque.core.machine.Snapshot
 import app.toque.core.robot.Feature
+import app.toque.ui.Choices
 import app.toque.ui.Icon
 import app.toque.ui.MainActivity
 import app.toque.ui.Screen
 import app.toque.ui.StockPictures
 import app.toque.ui.Ui
-import app.toque.ui.ValueCard
 import app.toque.ui.ValueKeypad
+import app.toque.ui.ValueRow
 
 /**
  * Un programme du Smart, ouvert depuis la grille de [ProgramsScreen] : une seule carte, avec à gauche sa photo
@@ -85,13 +86,17 @@ class ProgramScreen internal constructor(
             lines.addView(v)
         }
         for (ch in p.choices) line(choice(ch))
-        time = ValueRow(tr("Durée"), "", temperature = false) { programs.step(p, it) }
+        time = ValueRow(c, tr("Durée")) { programs.step(p, it); refresh() }
+        time.onSelect = { onTemp = false; refresh() }
         // Le pavé compte en minutes et secondes : pas pour les programmes de plusieurs heures.
         if (p.max < 100 * 60) time.onEdit = {
             if (programs.fixedSeconds(p) == null) ValueKeypad.time(a, p.seconds, p.min, p.max) { p.seconds = it.coerceIn(p.min, p.max); refresh() }
         }
-        line(time.view)
-        if (p.maxC > p.minC) temp = ValueRow(tr("Température"), tr("Température") + " ", temperature = true) { programs.stepTemp(p, it) }.also { line(it.view) }
+        line(time)
+        if (p.maxC > p.minC) temp = ValueRow(c, tr("Température"), tr("Température") + " ") { programs.stepTemp(p, it); refresh() }.also {
+            it.onSelect = { onTemp = true; refresh() }
+            line(it)
+        }
         // Les lignes défilent si la barre machine prend de la place ; « Démarrer » reste toujours visible.
         col.addView(Ui.scroll(c, lines), LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP, 0f).apply { weight = 1f })
         start = Ui.button(c, tr("Démarrer"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 76, textSize = 25f) { launch() }
@@ -111,14 +116,7 @@ class ProgramScreen internal constructor(
                     row.addView(View(c), LinearLayout.LayoutParams(0, 1, 1f))
                     continue
                 }
-                val t = Ui.fitText(c, 18f, 12f, Ui.TEXT, Ui.MEDIUM)
-                t.text = ch.labels[k]
-                t.gravity = Gravity.CENTER
-                t.setPadding(Ui.u(8), 0, Ui.u(8), 0)
-                t.isClickable = true
-                t.setOnClickListener { programs.pick(p, ch, k); refresh() }
-                views += t
-                row.addView(t, LinearLayout.LayoutParams(0, Ui.u(54), 1f))
+                views += Choices.add(row, ch.labels[k]) { programs.pick(p, ch, k); refresh() }
             }
             lines.addView(row, Ui.lp())
         }
@@ -130,56 +128,14 @@ class ProgramScreen internal constructor(
         return box
     }
 
-    /** Une valeur : son nom, puis − valeur +. Un appui sur la ligne la donne à la molette, un autre ouvre [onEdit]. */
-    private inner class ValueRow(name: String, described: String, private val temperature: Boolean, change: (Int) -> Unit) {
-        val view = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
-        var onEdit: (() -> Unit)? = null
-        private val value = Ui.text(c, "", 46f, Ui.TEXT, Ui.LIGHT)
-        private val unit = Ui.text(c, "", 20f, Ui.TEXT2, Ui.LIGHT)
-        private val buttons: List<View>
-
-        init {
-            view.setPadding(0, Ui.u(10), 0, Ui.u(10))
-            view.addView(Ui.text(c, name, 20f, Ui.TEXT), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-            buttons = listOf(-1, 1).map { dir ->
-                fun go() { onTemp = temperature; change(dir); refresh() }
-                Ui.button(c, "", Ui.Style.SECONDARY, if (dir < 0) Icon.Kind.MINUS else Icon.Kind.PLUS, height = 64, padH = 0) { go() }.also {
-                    it.contentDescription = described + if (dir < 0) "−" else "+"
-                    ValueCard.repeatOnHold(it) { go() }
-                }
-            }
-            val middle = Ui.horizontal(c, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM)
-            middle.addView(value)
-            middle.addView(unit, Ui.lp(Ui.WRAP, Ui.WRAP, l = 6, b = 8))
-            view.addView(buttons[0], LinearLayout.LayoutParams(Ui.u(64), Ui.u(64)))
-            view.addView(middle, LinearLayout.LayoutParams(Ui.u(210), Ui.WRAP))
-            view.addView(buttons[1], LinearLayout.LayoutParams(Ui.u(64), Ui.u(64)))
-            view.isClickable = true
-            view.setOnClickListener {
-                val edit = onEdit
-                if (onTemp == temperature && edit != null) edit() else { onTemp = temperature; refresh() }
-            }
-        }
-
-        /** [held] : la molette tient cette ligne et il y en a une autre. */
-        fun set(v: String, u: String, held: Boolean, editable: Boolean = true) {
-            value.text = v
-            value.setTextColor(if (held) strong else Ui.TEXT)
-            unit.text = u
-            for (b in buttons) Ui.setButtonEnabled(b, editable)
-        }
-    }
-
     private fun refresh() {
         val (value, unit) = programs.timeText(p)
-        time.set(value, unit, held = temp != null && !onTemp, editable = programs.fixedSeconds(p) == null)
-        temp?.set("${p.celsius}", "°C", held = onTemp)
-        for ((i, row) in chips.withIndex()) for ((k, t) in row.withIndex()) {
-            val on = p.choices[i].index == k
-            t.setTextColor(if (on) Ui.ON_ACCENT else Ui.TEXT2)
-            t.background = Ui.pressable(Ui.round(if (on) Ui.ACCENT else 0, 27f), 27f)
-            t.isSelected = on
-        }
+        time.set(value, unit)
+        time.choose(!onTemp, shown = temp != null && !onTemp)
+        time.setEditable(programs.fixedSeconds(p) == null)
+        temp?.set("${p.celsius}", "°C")
+        temp?.choose(onTemp)
+        for ((i, row) in chips.withIndex()) for ((k, t) in row.withIndex()) Choices.paint(t, p.choices[i].index == k)
     }
 
     private fun launch() = a.startJob(programs.buildSpec(p))

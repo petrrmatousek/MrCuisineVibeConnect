@@ -378,7 +378,8 @@ class CompanionScreensTest {
         val manual = ManualScreen(activity)
         activity.push(manual)
         idle(3)
-        assertNotNull(findText(manual.view, "Mijoter · inverse"))
+        assertTrue(findText(manual.view, "Inverse")!!.isSelected)
+        assertFalse(findText(manual.view, "Sens normal")!!.isSelected)
         assertTrue(manual.onKnobPress())
         waitFor("en cours") { app.machine.snapshot.state == JobState.RUNNING }
         assertEquals(1, app.machine.snapshot.jobSpeed)
@@ -388,7 +389,9 @@ class CompanionScreensTest {
         val kept = ManualScreen(activity, StepMachine(seconds = 30, speed = 5))
         activity.push(kept)
         idle(3)
-        assertNotNull(findText(kept.view, "Hacher"))
+        assertNotNull(findText(kept.view, "5"))
+        assertTrue(findText(kept.view, "Sens normal")!!.isSelected)
+        assertFalse(findText(kept.view, "Inverse")!!.isSelected)
     }
 
     /** Un autre programme que la cuisson manuelle garde la barre du bas, même sur l'écran Cuisson manuelle ; une alerte aussi. */
@@ -814,7 +817,8 @@ class CompanionScreensTest {
         // Première étape, sans réglage machine : un seul bouton pour passer à la suite (« Suivant », en bas).
         assertNull(findText(activity.window.decorView, "Étape suivante"))
         assertTrue(shown(findText(activity.window.decorView, "Suivant")))
-        assertTrue(shown(findText(activity.window.decorView, "Pas de réglage machine pour cette étape")))
+        assertFalse(shown(findText(activity.window.decorView, "Lancer")))
+        assertTrue(shown(findText(activity.window.decorView, "Pour cette étape")))
         waitFor("fichier de la recette en attente effacé") { !saved.exists() }
 
         // Ce que voit le téléphone : la base (instantanés) et la recette guidée (écran de cuisson).
@@ -891,10 +895,13 @@ class CompanionScreensTest {
         shot("14-cuisson-lancee-depuis-telephone")
         val manual = activity.current as ManualScreen
 
-        // Réglage changé depuis le téléphone : les cartes suivent (vitesse, sens, température).
+        // Réglage changé depuis le téléphone : les lignes suivent (vitesse, sens, température).
         assertTrue(offMain { phone.adjust(AdjustRequest(speed = 3, tempC = 90, reverse = true)) }.ok)
         waitFor("réglage appliqué") { app.machine.snapshot.jobSpeed == 3 && app.machine.snapshot.jobReverse }
-        waitFor("cartes à jour") { idle(); findText(manual.view, "Mélanger · inverse") != null && findText(manual.view, "90") != null }
+        waitFor("lignes à jour") {
+            idle()
+            findText(manual.view, "3") != null && findText(manual.view, "Inverse")!!.isSelected && findText(manual.view, "90") != null
+        }
         shot("15-cuisson-manuelle-suit-le-telephone")
 
         // Un réglage fait ensuite sur le robot (la durée, au bouton) n'efface pas celui du téléphone.
