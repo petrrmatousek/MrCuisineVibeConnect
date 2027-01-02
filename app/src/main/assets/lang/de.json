@@ -1166,6 +1166,8 @@
   "Connexion IA impossible. Vérifiez le Wi-Fi et l'heure du robot.": "KI-Verbindung fehlgeschlagen. Prüfe WLAN und Gerätezeit.",
   "Créer une recette IA": "KI-Rezept erstellen",
   "Demande IA en cours…": "KI-Anfrage läuft…",
+  "L'IA réfléchit…": "Die KI denkt nach …",
+  "L'IA écrit la recette…": "Die KI schreibt das Rezept …",
   "L'IA écrit la recette… %s": "Die KI schreibt das Rezept … %s",
   "Cela prend souvent une minute ou plus. Restez sur cet écran.": "Das dauert oft eine Minute oder länger. Bleib auf diesem Bildschirm.",
   "La dernière fois : %s.": "Letztes Mal: %s.",

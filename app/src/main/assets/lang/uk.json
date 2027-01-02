@@ -1166,6 +1166,8 @@
   "Connexion IA impossible. Vérifiez le Wi-Fi et l'heure du robot.": "Не вдалося підключитися до ШІ. Перевірте Wi-Fi і годинник робота.",
   "Créer une recette IA": "Створити рецепт ШІ",
   "Demande IA en cours…": "Триває запит до ШІ…",
+  "L'IA réfléchit…": "ШІ думає…",
+  "L'IA écrit la recette…": "ШІ пише рецепт…",
   "L'IA écrit la recette… %s": "ШІ пише рецепт… %s",
   "Cela prend souvent une minute ou plus. Restez sur cet écran.": "Це часто триває хвилину або довше. Залишайтеся на цьому екрані.",
   "La dernière fois : %s.": "Минулого разу: %s.",

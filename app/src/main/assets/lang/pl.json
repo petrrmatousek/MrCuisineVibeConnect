@@ -1172,6 +1172,8 @@
   "Connexion IA impossible. Vérifiez le Wi-Fi et l'heure du robot.": "Brak połączenia z AI. Sprawdź Wi-Fi i zegar robota.",
   "Créer une recette IA": "Utwórz przepis AI",
   "Demande IA en cours…": "Trwa zapytanie do AI…",
+  "L'IA réfléchit…": "AI myśli…",
+  "L'IA écrit la recette…": "AI pisze przepis…",
   "L'IA écrit la recette… %s": "AI pisze przepis… %s",
   "Cela prend souvent une minute ou plus. Restez sur cet écran.": "To często trwa minutę lub dłużej. Zostań na tym ekranie.",
   "La dernière fois : %s.": "Ostatnio: %s.",

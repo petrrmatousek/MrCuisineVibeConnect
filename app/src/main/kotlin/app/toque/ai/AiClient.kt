@@ -13,8 +13,10 @@ import app.toque.core.ai.AiProtocol
 import app.toque.core.ai.AiProvider
 import app.toque.core.ai.AiProviders
 import app.toque.core.ai.AiRecipes
+import app.toque.core.ai.AiStream
 import app.toque.core.ai.DishIdea
 import app.toque.core.ai.RecipeTranslation
+import app.toque.core.ai.RecipeWriting
 import app.toque.core.ai.VoiceWav
 import app.toque.core.ai.WebRecipe
 import app.toque.core.i18n.I18n
@@ -40,12 +42,17 @@ internal object AiClient {
     /** Largeur gardée sur le robot : celle de son écran. */
     private const val IMAGE_WIDTH = 1024
     /**
-     * Attente d'une recette : le modèle réfléchit puis écrit tout d'un bloc, sans rien envoyer avant la fin.
+     * Attente d'une recette : le modèle réfléchit sans rien envoyer, puis écrit, d'un bloc ou au fil de l'eau.
      * Une recette a mis 67 s sur le robot (23/12/2026), tout près des 90 s des autres demandes : trois minutes,
      * dites à l'écran pendant l'attente.
      */
     const val RECIPE_WAIT_MS = 180_000
     private const val SHORT_WAIT_MS = 90_000
+    /** Une recette au fil de l'eau : chaque mot y est emballé dans un événement, bien plus gros que lui. */
+    private const val STREAM_CHARS = 6 * 1024 * 1024
+    private const val STREAM_TEXT = 256 * 1024
+    /** Entre deux états montrés d'une recette qui s'écrit. */
+    private const val SHOW_EVERY_MS = 60L
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "ToqueAI").apply { isDaemon = true } }
     /** Une image prend jusqu'à deux minutes : son propre fil, pour ne pas retenir une recherche vocale. */
     private val imageWorker = Executors.newSingleThreadExecutor {
@@ -123,10 +130,11 @@ internal object AiClient {
     }, done)
 
     /** Au journal : le temps mis par une réponse et les jetons comptés par le service, sans rien de son contenu. */
-    private fun took(c: Context, pr: AiProvider, path: String, model: String, started: Long, raw: String) {
-        val seconds = (android.os.SystemClock.elapsedRealtime() - started) / 1000.0
+    private fun took(c: Context, pr: AiProvider, path: String, model: String, started: Long, raw: String, firstText: Long = 0) {
+        fun seconds(until: Long) = "%.1f s".format(java.util.Locale.ROOT, (until - started) / 1000.0)
         val usage = AiProtocol.usageSummary(raw)
-        note(c, "${pr.id} $path : $model, %.1f s".format(java.util.Locale.ROOT, seconds) + if (usage.isEmpty()) "" else " · $usage")
+        note(c, "${pr.id} $path : $model, ${seconds(android.os.SystemClock.elapsedRealtime())}" +
+            (if (firstText > 0) " (premier mot ${seconds(firstText)})" else "") + if (usage.isEmpty()) "" else " · $usage")
     }
 
     private fun note(c: Context, line: String) {
@@ -178,7 +186,9 @@ internal object AiClient {
         AiProtocol.parseTidy(respond(task, ctx, pr, key, s.textModel, AiProtocol.tidyInstructions, input, AiProtocol.Ask.TIDY), names.size)
     }, done)
 
-    fun recipe(c: Context, request: String, original: Recipe?, done: (Result<Recipe>) -> Unit) = run(c, { it.textProvider }, { task, ctx, s, pr, key ->
+    /** [writing] : la recette à mesure qu'elle s'écrit, sur le fil de l'interface ; [done] vient toujours après. */
+    fun recipe(c: Context, request: String, original: Recipe?, writing: ((RecipeWriting) -> Unit)? = null,
+               done: (Result<Recipe>) -> Unit) = run(c, { it.textProvider }, { task, ctx, s, pr, key ->
         val profile = RobotProfiles.active
         val lang = if (s.language == "auto") I18n.code else s.language
         val instructions = AiProtocol.recipeInstructions(profile.displayName, lang, profile.capabilities.temperaturesC)
@@ -186,7 +196,7 @@ internal object AiClient {
             "\n" + AiProtocol.languageRule(lang)
         val input = Json.write(mapOf("request" to request.take(2000), "original" to original?.let { AiRecipes.forRevision(it) }))
         require(input.length <= 64000)
-        AiProtocol.parseRecipe(respond(task, ctx, pr, key, s.textModel, instructions, input, AiProtocol.Ask.RECIPE))
+        AiProtocol.parseRecipe(respond(task, ctx, pr, key, s.textModel, instructions, input, AiProtocol.Ask.RECIPE, writing))
     }, done)
 
     /** La langue des recettes écrites ou traduites : celle des réglages IA, sinon celle de l'interface. */
@@ -196,13 +206,13 @@ internal object AiClient {
      * La recette de [source] (un lien, ou le texte collé d'une recette) réécrite pour le robot. Le robot lit la page
      * lui-même : seul son texte part au fournisseur, donné comme une donnée et non comme une consigne.
      */
-    fun webRecipe(c: Context, source: String, done: (Result<Recipe>) -> Unit) = run(c, { it.textProvider }, { task, ctx, s, pr, key ->
+    fun webRecipe(c: Context, source: String, writing: ((RecipeWriting) -> Unit)? = null, done: (Result<Recipe>) -> Unit) = run(c, { it.textProvider }, { task, ctx, s, pr, key ->
         val address = WebRecipe.address(source)
         val page = if (address != null) fetch(task, ctx, address) else WebRecipe.Page("", source)
         val profile = RobotProfiles.active
         val instructions = listOf(AiProtocol.recipeInstructions(profile.displayName, recipeLanguage(ctx), profile.capabilities.temperaturesC),
             WebRecipe.instructions, AiDiets.instructions(s.diets), AiProtocol.languageRule(recipeLanguage(ctx))).filter { it.isNotEmpty() }.joinToString("\n")
-        WebRecipe.parse(respond(task, ctx, pr, key, s.textModel, instructions, WebRecipe.input(page), AiProtocol.Ask.RECIPE))
+        WebRecipe.parse(respond(task, ctx, pr, key, s.textModel, instructions, WebRecipe.input(page), AiProtocol.Ask.RECIPE, writing))
             .let { if (address == null) it else it.copy(author = WebRecipe.site(address)) }
     }, done)
 
@@ -336,25 +346,42 @@ internal object AiClient {
         }.orEmpty()
     } catch (_: Exception) { "" }
 
-    /** Le JSON rendu par [model] pour une recherche, une recette ou une liste à ranger, à faire relire par AiProtocol. */
+    /**
+     * Le JSON rendu par [model] pour une recherche, une recette ou une liste à ranger, à faire relire par AiProtocol.
+     * [writing] : la réponse est demandée au fil de l'eau, et la recette montrée à mesure.
+     */
     private fun respond(task: Task, c: Context, pr: AiProvider, key: String, model: String,
-                        instructions: String, input: String, ask: AiProtocol.Ask): String {
+                        instructions: String, input: String, ask: AiProtocol.Ask, writing: ((RecipeWriting) -> Unit)? = null): String {
         // Seule une recette, écrite ou traduite, se fait attendre plusieurs minutes.
         val wait = if (ask == AiProtocol.Ask.RECIPE || ask == AiProtocol.Ask.TRANSLATE) RECIPE_WAIT_MS else SHORT_WAIT_MS
+        fun send(path: String, body: String, live: Boolean): String {
+            val stream = if (live && writing != null) AiStream(pr) else null
+            val bytes = (if (stream != null) AiStream.request(pr, body) else body).toByteArray(Charsets.UTF_8)
+            val started = android.os.SystemClock.elapsedRealtime()
+            var first = 0L
+            var shown = 0L
+            val raw = request(task, c, pr, key, path, "application/json", bytes.size, readTimeout = wait, stream = stream, progress = {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (first == 0L) first = now
+                if (now - shown >= SHOW_EVERY_MS) { shown = now; show(task, stream, writing) }
+            }) { it.write(bytes) }
+            show(task, stream, writing)
+            took(c, pr, path, model, started, raw, first)
+            return raw
+        }
         if (pr === AiProviders.MISTRAL || pr === AiProviders.GEMINI) {
             // La même demande sous des formes de plus en plus tolérantes (AiProtocol.mistralVariants) : un refus
             // de forme fait essayer la suivante, tout autre refus s'arrête là. La relecture reste aussi stricte.
-            val variants = AiProtocol.mistralVariants(model)
-            for ((n, variant) in variants.withIndex()) {
-                val (strict, effort) = variant
-                val body = AiProtocol.mistralChatRequest(model, instructions, input, ask, strict, effort).toByteArray(Charsets.UTF_8)
+            // Le fil de l'eau avec un schéma imposé n'est pas documenté partout : refusé, la même forme repart d'un bloc.
+            val variants = AiProtocol.mistralVariants(model).flatMap { v -> (if (writing != null) listOf(true, false) else listOf(false)).map { v to it } }
+            for ((n, form) in variants.withIndex()) {
+                val (strict, effort) = form.first
+                val live = form.second
                 try {
-                    val started = android.os.SystemClock.elapsedRealtime()
-                    val raw = request(task, c, pr, key, "chat/completions", "application/json", body.size,
-                        readTimeout = wait) { it.write(body) }
+                    val raw = send("chat/completions", AiProtocol.mistralChatRequest(model, instructions, input, ask, strict, effort), live)
                     if (n > 0) note(c, "${pr.id} chat/completions : $model accepté " +
-                        (if (strict) "avec schéma imposé" else "en JSON libre") + (if (effort) "" else ", sans reasoning_effort"))
-                    took(c, pr, "chat/completions", model, started, raw)
+                        (if (strict) "avec schéma imposé" else "en JSON libre") + (if (effort) "" else ", sans reasoning_effort") +
+                        (if (writing != null && !live) ", d'un bloc" else ""))
                     return AiProtocol.mistralChatText(raw)
                 } catch (e: Fault) {
                     if (n == variants.lastIndex || !AiProtocol.mistralRetryable(e.status)) throw e
@@ -362,26 +389,26 @@ internal object AiClient {
             }
             throw Fault(tr("Réponse IA invalide ou incomplète. Réessayez."))
         }
-        if (pr === AiProviders.ANTHROPIC) {
-            val body = AiProtocol.anthropicRequest(model, instructions, input, ask).toByteArray(Charsets.UTF_8)
-            val started = android.os.SystemClock.elapsedRealtime()
-            val raw = request(task, c, pr, key, "messages", "application/json", body.size,
-                readTimeout = wait) { it.write(body) }
-            took(c, pr, "messages", model, started, raw)
-            return AiProtocol.anthropicText(raw)
-        }
-        val body = AiProtocol.responseRequest(model, instructions, input, ask).toByteArray(Charsets.UTF_8)
-        val started = android.os.SystemClock.elapsedRealtime()
-        val raw = request(task, c, pr, key, "responses", "application/json", body.size,
-            readTimeout = wait) { it.write(body) }
-        took(c, pr, "responses", model, started, raw)
-        return AiProtocol.responseText(raw)
+        if (pr === AiProviders.ANTHROPIC)
+            return AiProtocol.anthropicText(send("messages", AiProtocol.anthropicRequest(model, instructions, input, ask), true))
+        return AiProtocol.responseText(send("responses", AiProtocol.responseRequest(model, instructions, input, ask), true))
     }
 
-    /** [discard] : seul le code de la réponse compte, son corps n'est pas lu. */
+    /** L'état de la recette qui s'écrit, rendu au fil de l'interface. Rien n'en est gardé. */
+    private fun show(task: Task, stream: AiStream?, writing: ((RecipeWriting) -> Unit)?) {
+        if (stream == null || writing == null || stream.length == 0) return
+        val state = RecipeWriting.of(stream.text)
+        main.post { if (!task.cancelled) writing(state) }
+    }
+
+    /**
+     * [discard] : seul le code de la réponse compte, son corps n'est pas lu. [stream] : la réponse est lue à mesure
+     * ([progress] à chaque morceau de texte), puis rendue entière, comme une réponse d'un bloc.
+     */
     private fun request(task: Task, c: Context, pr: AiProvider, key: String, path: String, type: String, length: Int,
                         maxBytes: Int = 256 * 1024, readTimeout: Int = SHORT_WAIT_MS, method: String = "POST",
-                        discard: Boolean = false, write: (OutputStream) -> Unit = {}): String {
+                        discard: Boolean = false, stream: AiStream? = null, progress: () -> Unit = {},
+                        write: (OutputStream) -> Unit = {}): String {
         check(!task.cancelled)
         val conn = URL("https://${pr.host}/${pr.base}/$path").openConnection() as HttpsURLConnection
         task.connection = conn
@@ -396,7 +423,9 @@ internal object AiClient {
                 conn.setRequestProperty("x-api-key", key)
                 conn.setRequestProperty("anthropic-version", AiProtocol.ANTHROPIC_VERSION)
             } else conn.setRequestProperty("Authorization", "Bearer $key")
-            conn.setRequestProperty("Accept", "application/json")
+            conn.setRequestProperty("Accept", if (stream != null) "text/event-stream" else "application/json")
+            // Comprimé, le flux arriverait par gros paquets.
+            if (stream != null) conn.setRequestProperty("Accept-Encoding", "identity")
             if (method == "POST") {
                 conn.setRequestProperty("Content-Type", type)
                 conn.doOutput = true
@@ -418,12 +447,14 @@ internal object AiClient {
                 throw Fault(AiProtocol.refusalText(if (refused) 401 else status, pr.label, raw, pr.free), if (refused) 401 else status)
             }
             if (discard) return ""
-            return conn.inputStream.use { stream ->
+            // Un service qui répond quand même d'un bloc est lu comme d'habitude.
+            if (stream != null && conn.contentType.orEmpty().startsWith("text/event-stream")) return follow(task, conn, pr, stream, readTimeout, progress)
+            return conn.inputStream.use { body ->
                 val out = ByteArrayOutputStream()
                 val buf = ByteArray(4096)
                 while (true) {
                     if (task.cancelled) throw java.io.IOException()
-                    val n = stream.read(buf)
+                    val n = body.read(buf)
                     if (n < 0) break
                     if (out.size() + n > maxBytes) throw Fault(tr("Réponse IA trop grande."))
                     out.write(buf, 0, n)
@@ -433,6 +464,26 @@ internal object AiClient {
         } finally {
             task.connection = null
             conn.disconnect()
+        }
+    }
+
+    /** Lit [stream] jusqu'au bout, [wait] ms au plus en tout : des mots qui tombent un à un ne prolongent pas l'attente. */
+    private fun follow(task: Task, conn: HttpsURLConnection, pr: AiProvider, stream: AiStream, wait: Int, progress: () -> Unit): String {
+        val until = android.os.SystemClock.elapsedRealtime() + wait
+        var size = 0
+        try {
+            conn.inputStream.bufferedReader(Charsets.UTF_8).use { lines ->
+                while (true) {
+                    val line = lines.readLine() ?: break
+                    if (task.cancelled || android.os.SystemClock.elapsedRealtime() > until) throw java.io.IOException()
+                    size += line.length + 1
+                    if (size > STREAM_CHARS || stream.length > STREAM_TEXT) throw Fault(tr("Réponse IA trop grande."))
+                    if (stream.line(line)) progress()
+                }
+            }
+            return stream.answer()
+        } catch (e: AiStream.Broken) {
+            throw Fault(AiProtocol.refusalText(e.status, pr.label, e.raw, pr.free), e.status)
         }
     }
 }

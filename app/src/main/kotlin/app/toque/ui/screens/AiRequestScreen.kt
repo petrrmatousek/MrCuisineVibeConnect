@@ -7,6 +7,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -18,6 +19,7 @@ import app.toque.core.i18n.tr
 import app.toque.core.recipes.Recipe
 import app.toque.ui.Icon
 import app.toque.ui.MainActivity
+import app.toque.ui.RecipeWritingView
 import app.toque.ui.Screen
 import app.toque.ui.Ui
 import app.toque.ui.WaitLine
@@ -41,6 +43,9 @@ internal class AiRequestScreen(
     override val keepAwake get() = task != null
     private lateinit var input: EditText
     private lateinit var scroll: ScrollView
+    private lateinit var root: FrameLayout
+    /** La recette qui s'écrit, à la place de la demande tant que l'IA y travaille. */
+    private var writing: RecipeWritingView? = null
     private lateinit var wait: WaitLine
     private lateinit var status: TextView
     private lateinit var diets: TextView
@@ -104,13 +109,8 @@ internal class AiRequestScreen(
             else tr("Créer une recette IA"), Ui.Style.PRIMARY, if (onSearch != null) Icon.Kind.SEARCH else Icon.Kind.EDIT) { send() }
         row.addView(submit, Ui.lp(Ui.WRAP, Ui.WRAP, r = 12))
         alternate = Ui.button(c, if (onSearch != null) tr("Recherche locale") else tr("Annuler"), Ui.Style.SECONDARY) {
-            if (task != null) {
-                task?.cancel()
-                task = null
-                status.removeCallbacks(tick)
-                status.text = missing()
-                render()
-            } else if (onSearch != null) finishSearch(input.text.toString().trim(), null)
+            if (task != null) stop()
+            else if (onSearch != null) finishSearch(input.text.toString().trim(), null)
             else a.back()
         }
         row.addView(alternate)
@@ -125,7 +125,9 @@ internal class AiRequestScreen(
         card.addView(more, Ui.lp(Ui.WRAP, Ui.WRAP, t = 10))
         content.addView(card)
         scroll = Ui.scroll(c, content)
-        return scroll
+        root = FrameLayout(c)
+        root.addView(scroll, Ui.flp())
+        return root
     }
 
     override fun onShow() {
@@ -194,15 +196,18 @@ internal class AiRequestScreen(
                 }
             }
         } else {
-            task = AiClient.recipe(c, prompt, original) { result ->
+            writing = RecipeWritingView(c) { stop() }.also { root.addView(it, Ui.flp()) }
+            scroll.visibility = View.INVISIBLE
+            task = AiClient.recipe(c, prompt, original, { writing?.show(it) }) { result ->
                 task = null
                 status.removeCallbacks(tick)
                 // Le temps mis cette fois-ci sera dit pendant l'attente de la prochaine recette.
                 if (result.value != null)
                     AiSettings(c).lastRecipeSeconds = ((android.os.SystemClock.elapsedRealtime() - startedAt) / 1000).toInt()
                 if (active && a.current === this) {
-                    if (result.value != null) a.replace(AiProposalScreen(a, result.value, target))
-                    else { status.text = result.error; render() }
+                    val recipe = result.value
+                    if (recipe == null) { status.text = result.error; closeWriting(); render() }
+                    else writing?.finish { if (active && a.current === this) a.replace(AiProposalScreen(a, recipe, target)) else closeWriting() }
                 }
             }
             // Une recette met souvent une minute : l'écran le dit et compte le temps, pour qu'on n'annule pas trop tôt.
@@ -217,6 +222,12 @@ internal class AiRequestScreen(
         status.text = waiting(seconds, AiSettings(c).lastRecipeSeconds)
     }
 
+    private fun closeWriting() {
+        writing?.let { root.removeView(it) }
+        writing = null
+        scroll.visibility = View.VISIBLE
+    }
+
     private fun finishSearch(prompt: String, spec: AiSearch?) {
         if (prompt.isEmpty()) return
         a.back()
@@ -224,11 +235,14 @@ internal class AiRequestScreen(
     }
 
     private fun stop() {
+        // La recette est là, ses derniers mots se posent : elle n'est pas perdue pour autant.
+        if (writing?.closing == true) return
         task?.cancel()
         task = null
         if (::status.isInitialized) {
             status.removeCallbacks(tick)
             status.text = missing()
+            closeWriting()
             render()
         }
     }
@@ -252,8 +266,8 @@ internal class AiRequestScreen(
 
         /**
          * Ce que l'écran dit pendant qu'une recette s'écrit : le temps écoulé d'abord, puis à quoi s'attendre
-         * ([lastSeconds] : le temps de la dernière recette, 0 s'il n'y en a pas eu). Le modèle ne renvoie rien
-         * avant d'avoir fini : sans cela, une minute d'attente ressemble à une panne.
+         * ([lastSeconds] : le temps de la dernière recette, 0 s'il n'y en a pas eu). Le modèle peut réfléchir
+         * longtemps sans rien envoyer : sans cela, une minute d'attente ressemble à une panne.
          */
         fun waiting(elapsedSeconds: Int, lastSeconds: Int): String {
             val head = tr("L'IA écrit la recette… %s", clock(elapsedSeconds))

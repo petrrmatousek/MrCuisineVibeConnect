@@ -75,7 +75,7 @@ internal abstract class AiTaskScreen(a: MainActivity) : Screen(a) {
         render()
     }
 
-    protected fun cancel() {
+    protected open fun cancel() {
         task?.cancel()
         task = null
         status.removeCallbacks(tick)

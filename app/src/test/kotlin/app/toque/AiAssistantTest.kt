@@ -1162,6 +1162,74 @@ class AiAssistantTest {
         }
     }
 
+    /** La recette s'écrit sous les yeux : des lignes grises d'abord, puis le texte à un rythme régulier, jusqu'à la proposition. */
+    @Test fun theRecipeIsWrittenOnTheScreenAsItArrives() {
+        start()
+        I18n.select("cs")
+        assistantReady()
+        val raw = """{"title":"Krémová dýňová polévka","servings":4,"totalMinutes":35,"difficulty":1,"language":"cs",
+            "ingredients":[{"name":"dýně hokkaido","qty":"800","unit":"g"},{"name":"cibule","qty":"1","unit":""},{"name":"máslo","qty":"30","unit":"g"},
+            {"name":"zeleninový vývar","qty":"700","unit":"ml"},{"name":"smetana ke šlehání","qty":"100","unit":"ml"},{"name":"sůl a pepř","qty":"","unit":""}],
+            "steps":[{"text":"Oloupejte cibuli, rozpulte ji a vložte do nádoby. Nasekejte ji a stěrkou setřete ze stěn.","machine":{"seconds":5,"speed":6,"tempC":0,"reverse":false,"accessory":"blade"},"weigh":null,"group":""},
+            {"text":"Přidejte máslo.","machine":null,"weigh":{"label":"máslo","grams":30},"group":""},
+            {"text":"Cibuli orestujte dozlatova.","machine":{"seconds":240,"speed":1,"tempC":120,"reverse":true,"accessory":"blade"},"weigh":null,"group":""},
+            {"text":"Přidejte dýni nakrájenou na kostky a vývar. Odměrku nechte ve víku.","machine":null,"weigh":null,"group":""},
+            {"text":"Polévku vařte, dokud dýně nezměkne.","machine":{"seconds":1200,"speed":1,"tempC":100,"reverse":false,"accessory":"blade"},"weigh":null,"group":""},
+            {"text":"Přilijte smetanu, osolte, opepřete a rozmixujte dohladka. Podávejte s opečenými dýňovými semínky.","machine":{"seconds":60,"speed":8,"tempC":0,"reverse":false,"accessory":"blade"},"weigh":null,"group":""}]}"""
+        fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+        fun texts(v: View) = all(v, TextView::class.java).filter { shown(it) }.map { it.text.toString() }
+        val request = AiRequestScreen(activity, "Dýňová polévka pro čtyři")
+        activity.push(request)
+        idle(3)
+        var cancelled = 0
+        var done = false
+        val page = app.toque.ui.RecipeWritingView(activity) { cancelled++ }
+        // À l'écran, la demande s'efface tant que la recette s'écrit.
+        (request.view as ViewGroup).apply { getChildAt(0).visibility = View.INVISIBLE; addView(page) }
+        pass(400)
+        assertTrue("AI přemýšlí…" in texts(page))
+        shot("99f-cs-ai-premysli")
+        // Un gros paquet d'un coup : il ne s'affiche pas d'un bloc.
+        page.show(app.toque.core.ai.RecipeWriting.of(raw.take(raw.length / 2)))
+        pass(40)
+        val first = page.written
+        assertTrue("$first", first in 1..60)
+        pass(500)
+        assertTrue(page.written > first)
+        assertTrue("AI píše recept…" in texts(page))
+        shot("99g-cs-ai-pise-zacatek")
+        pass(3_000)
+        assertTrue("800 g dýně hokkaido" in texts(page))
+        shot("99h-cs-ai-pise")
+        buttonOf("Zrušit").performClick()
+        assertEquals(1, cancelled)
+        // La suite s'ajoute sans rien reprendre ; une fois la recette relue, les derniers mots se posent et la proposition suit.
+        val before = page.written
+        page.show(app.toque.core.ai.RecipeWriting.of(raw))
+        assertEquals(before, page.written)
+        pass(300)
+        page.finish { done = true }
+        assertFalse(done)
+        pass(3_000)
+        assertTrue(done)
+        val end = app.toque.core.ai.AiProtocol.parseRecipe(raw)
+        assertTrue(end.steps.withIndex().all { (i, s) -> "${i + 1}. ${s.text}" in texts(page) })
+        assertTrue(end.steps[4].machine!!.summary in texts(page))
+        shot("99i-cs-ai-dopsano")
+        // Une demande repartie de zéro remplace ce qui était écrit.
+        page.show(app.toque.core.ai.RecipeWriting(title = "Jiný recept"))
+        pass(500)
+        assertTrue(texts(page).any { it.startsWith("Jiný recept") })
+        assertFalse(texts(page).any { it.startsWith("Krémová") })
+        activity.home()
+        idle(3)
+        activity.push(app.toque.ui.screens.AiProposalScreen(activity, end))
+        idle(5)
+        shot("99j-cs-ai-navrh")
+        activity.home()
+        idle(3)
+    }
+
     /** L'image reçue est décodée, réduite et rangée sous un nom à elle ; la fiche propose la création ; l'image part avec la recette. */
     @Test fun theRecipeImageIsReducedStoredAndLeavesWithTheRecipe() {
         val app = start()

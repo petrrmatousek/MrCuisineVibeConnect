@@ -14,6 +14,7 @@ import app.toque.core.i18n.tr
 import app.toque.core.qr.QrCode
 import app.toque.ui.Icon
 import app.toque.ui.MainActivity
+import app.toque.ui.RecipeWritingView
 import app.toque.ui.QrView
 import app.toque.ui.Ui
 
@@ -31,6 +32,10 @@ internal class WebRecipeScreen(a: MainActivity) : AiTaskScreen(a) {
     private lateinit var cancelButton: View
     private lateinit var keyButton: View
     private lateinit var scroll: ScrollView
+    private lateinit var frame: FrameLayout
+    private lateinit var form: View
+    /** La recette qui s'écrit, à la place du code et du champ tant que l'IA y travaille. */
+    private var writing: RecipeWritingView? = null
     private var receiver: RecipeReceiver? = null
     private val watch = object : Runnable {
         override fun run() {
@@ -78,7 +83,10 @@ internal class WebRecipeScreen(a: MainActivity) : AiTaskScreen(a) {
         card.addView(row, Ui.lp(t = 14))
         scroll = Ui.scroll(c, card)
         root.addView(scroll, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-        return root
+        frame = FrameLayout(c)
+        form = root
+        frame.addView(root, Ui.flp())
+        return frame
     }
 
     override fun onShow() {
@@ -139,7 +147,27 @@ internal class WebRecipeScreen(a: MainActivity) : AiTaskScreen(a) {
             status.text = tr("Collez le lien d'une page, ou le texte entier d'une recette.")
             return
         }
-        ask<app.toque.core.recipes.Recipe>({ AiClient.webRecipe(c, text, it) }) { a.replace(AiProposalScreen(a, it)) }
+        ask<app.toque.core.recipes.Recipe>({ done ->
+            closeWriting()
+            writing = RecipeWritingView(c) { cancel() }.also { frame.addView(it, Ui.flp()) }
+            form.visibility = View.INVISIBLE
+            AiClient.webRecipe(c, text, { writing?.show(it) }, done)
+        }, failed = { closeWriting() }) { recipe ->
+            writing?.finish { if (active && a.current === this) a.replace(AiProposalScreen(a, recipe)) else closeWriting() }
+        }
+    }
+
+    override fun cancel() {
+        // La recette est là, ses derniers mots se posent : elle n'est pas perdue pour autant.
+        if (writing?.closing == true) return
+        closeWriting()
+        super.cancel()
+    }
+
+    private fun closeWriting() {
+        writing?.let { frame.removeView(it) }
+        writing = null
+        form.visibility = View.VISIBLE
     }
 
     override fun waiting(seconds: Int): String = AiRequestScreen.waiting(seconds, 0)
