@@ -21,6 +21,7 @@ import app.toque.ui.WaitLine
  * passe pendant, la faute après. Quitter l'écran annule la demande.
  */
 internal abstract class AiTaskScreen(a: MainActivity) : Screen(a) {
+    override val offersScale get() = false
     override val keepAwake get() = task != null
     /** La ligne d'état, avec l'arc qui tourne tant qu'une demande est en cours. */
     protected val waitLine: WaitLine by lazy { WaitLine(c) }

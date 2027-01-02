@@ -17,6 +17,8 @@ class Icon(context: Context, var kind: Kind, color: Int) : View(context) {
         /** Programmes : ce qu'on prépare plutôt qu'un symbole. */
         ROLLING_PIN, STEAMER, PAN, JAR, SPRAY, BOWL, GLASS, EGGS, WATER_BATH, RISING, RICE, KETTLE, GRATER, SOUP,
         BOOKMARK, BOOKMARK_FILLED,
+        /** Le gobelet du couvercle, en place ou retiré. */
+        CUP, CUP_OFF,
     }
 
     init {
@@ -78,6 +80,8 @@ class Icon(context: Context, var kind: Kind, color: Int) : View(context) {
         canvas.scale(s, s)
         // Épaisseur cible en pixels écran (pas en unités 24×24) : ~2,2–2,7 px selon la taille.
         val targetPx = when {
+            // Grand dessin d'un écran de programme : le trait suit la taille.
+            size >= 150 -> size / 34f
             size >= 44 -> 2.7f
             size >= 28 -> 2.35f
             else -> 2.0f
@@ -346,6 +350,13 @@ class Icon(context: Context, var kind: Kind, color: Int) : View(context) {
                 p.moveTo(5.5f, 8f); p.lineTo(7f, 20f); p.cubicTo(7.1f, 20.9f, 7.6f, 21.3f, 8.5f, 21.3f); p.lineTo(15.5f, 21.3f); p.cubicTo(16.4f, 21.3f, 16.9f, 20.9f, 17f, 20f); p.lineTo(18.5f, 8f); p.close()
                 canvas.drawPath(p, stroke); canvas.drawLine(12.3f, 8f, 14f, 2.8f, stroke); canvas.drawLine(14f, 2.8f, 17f, 2.8f, stroke)
                 p.reset(); p.moveTo(6.2f, 12.5f); p.cubicTo(8.5f, 11f, 10.5f, 14f, 13f, 12.5f); p.cubicTo(15f, 11.3f, 16.5f, 12f, 17.9f, 12.5f); canvas.drawPath(p, stroke)
+            }
+            Kind.CUP, Kind.CUP_OFF -> {
+                p.moveTo(5.5f, 4.5f); p.lineTo(7.2f, 18.5f); p.cubicTo(7.3f, 19.4f, 7.9f, 20f, 8.8f, 20f)
+                p.lineTo(15.2f, 20f); p.cubicTo(16.1f, 20f, 16.7f, 19.4f, 16.8f, 18.5f); p.lineTo(18.5f, 4.5f); p.close()
+                canvas.drawPath(p, stroke)
+                if (kind == Kind.CUP) { canvas.drawLine(14.3f, 9f, 17.8f, 9f, stroke); canvas.drawLine(14.3f, 13.5f, 17.2f, 13.5f, stroke) }
+                else canvas.drawLine(3f, 21f, 21f, 3f, stroke)
             }
             // Deux œufs dans l'eau.
             Kind.EGGS -> {

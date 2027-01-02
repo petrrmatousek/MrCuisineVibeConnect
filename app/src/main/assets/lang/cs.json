@@ -1533,5 +1533,10 @@
   "À essayer": "K vyzkoušení",
   "Ajoutée aux recettes à essayer": "Přidáno k receptům k vyzkoušení",
   "Retirée des recettes à essayer": "Odebráno z receptů k vyzkoušení",
-  "Aucune recette à essayer pour l'instant.\nTouchez le signet d'une recette pour la garder ici.": "Zatím tu nic není.\nKlepnutím na záložku u receptu si ho sem uložíte."
+  "Aucune recette à essayer pour l'instant.\nTouchez le signet d'une recette pour la garder ici.": "Zatím tu nic není.\nKlepnutím na záložku u receptu si ho sem uložíte.",
+  "Taille": "Velikost",
+  "Degré de cuisson": "Uvaření",
+  "Avec le gobelet": "S odměrkou",
+  "Sans le gobelet": "Bez odměrky",
+  "Gobelet avec le panier, pas avec les plateaux vapeur": "S nástavcem na vaření odměrka ano, s parními ne"
 }

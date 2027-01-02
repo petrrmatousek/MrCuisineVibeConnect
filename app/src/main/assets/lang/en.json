@@ -1533,5 +1533,10 @@
   "Thème de nuit": "Night theme",
   "Aujourd'hui, lever du soleil à %s et coucher à %s, d'après le fuseau horaire du robot.": "Today the sun rises at %s and sets at %s, based on the robot's time zone.",
   "Fuseau horaire sans position connue : jour de %d h à %d h.": "No known location for this time zone: day is from %d:00 to %d:00.",
-  "Le thème change sur l'accueil, jamais pendant un programme.": "The theme changes on the home screen, never during a program."
+  "Le thème change sur l'accueil, jamais pendant un programme.": "The theme changes on the home screen, never during a program.",
+  "Taille": "Size",
+  "Degré de cuisson": "Doneness",
+  "Avec le gobelet": "With the measuring cup",
+  "Sans le gobelet": "Without the measuring cup",
+  "Gobelet avec le panier, pas avec les plateaux vapeur": "Measuring cup with the basket, not with the steamer trays"
 }

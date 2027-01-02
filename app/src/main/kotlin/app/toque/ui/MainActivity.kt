@@ -720,7 +720,7 @@ class MainActivity : Activity() {
         val v = s.view
         (v.parent as? FrameLayout)?.removeView(v)
         content.addView(v, Ui.flp())
-        topBar.setTitle(s.title, s.titleCounter, stack.size > 1, s.showsClock)
+        topBar.setTitle(s.title, s.titleCounter, stack.size > 1, s.showsClock, s.offersScale)
         s.onShow()
         s.onKeyboard(false)
         s.onSnapshot(snapshot)
@@ -729,7 +729,7 @@ class MainActivity : Activity() {
     }
 
     fun refreshTitle() {
-        current?.let { topBar.setTitle(it.title, it.titleCounter, stack.size > 1, it.showsClock) }
+        current?.let { topBar.setTitle(it.title, it.titleCounter, stack.size > 1, it.showsClock, it.offersScale) }
     }
 
     override fun onBackPressed() {

@@ -26,6 +26,7 @@ import app.toque.ui.Ui
  * (QR code ou code saisi) : message, puis retour à l'accueil, ce qui ferme l'appairage.
  */
 class PairingScreen(a: MainActivity) : Screen(a) {
+    override val offersScale get() = false
     override val title = tr("Appairer un téléphone")
 
     private enum class State { SHOW, STARTING, SERVER_ERROR, NO_WIFI, FULL, EXPIRED, DEAD, CONSUMED }

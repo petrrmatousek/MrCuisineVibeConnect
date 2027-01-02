@@ -22,6 +22,7 @@ import app.toque.core.machine.Limits
 import app.toque.core.machine.LinkState
 import app.toque.core.machine.MachineEvent
 import app.toque.core.machine.Snapshot
+import app.toque.ui.screens.ScaleScreen
 
 /** Écran de l'appli (vue construite une fois, réutilisée). */
 abstract class Screen(val a: MainActivity) {
@@ -29,6 +30,11 @@ abstract class Screen(val a: MainActivity) {
     open val titleCounter: String? get() = null
     /** L'écran montre lui-même l'heure (accueil) : la barre du haut ne la répète pas. */
     open val showsClock: Boolean get() = false
+    /**
+     * La balance s'ouvre d'ici par la barre du haut. Non pour la balance elle-même, ni pour un écran qui perdrait ce
+     * qu'il fait en étant recouvert : mot de passe en cours de saisie, demande à l'IA, appairage, réglage de la molette.
+     */
+    open val offersScale: Boolean get() = true
     val view: View by lazy { build() }
     val c: Context get() = a
 
@@ -124,6 +130,9 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         background = Ui.round(Ui.ACCENT, 13f)
         minWidth = Ui.u(26)
     }
+    /** La balance, à côté du minuteur. */
+    private val scaleButton = Icon(a, Icon.Kind.SCALE, Ui.TEXT)
+    private var scaleOffered = true
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
@@ -161,6 +170,9 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         timerChip.setOnClickListener { TimerPanel.open(a) }
         timerChip.visibility = View.GONE
         addView(timerChip, chipParams(10))
+        roundButton(scaleButton) { if (a.current?.offersScale == true) a.push(ScaleScreen(a)) }
+        scaleButton.contentDescription = tr("Balance")
+        addView(scaleButton, LayoutParams(Ui.u(TOUCH), Ui.u(TOUCH)).apply { rightMargin = Ui.u(6) })
         addView(lid, chipParams(10))
         addView(bowl, chipParams(10))
         addView(temp, chipParams(10))
@@ -248,8 +260,9 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         timerCount.visibility = if (running.size > 1) View.VISIBLE else View.GONE
     }
 
-    fun setTitle(t: String, counter: String? = null, canGoBack: Boolean, screenShowsClock: Boolean = false) {
+    fun setTitle(t: String, counter: String? = null, canGoBack: Boolean, screenShowsClock: Boolean = false, offersScale: Boolean = true) {
         clockOnScreen = screenShowsClock
+        scaleOffered = offersScale
         refreshKeyboardBar()
         titleView.text = t
         if (!counter.isNullOrBlank()) {
@@ -274,6 +287,9 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         hideKeyboard.visibility = if (keyboardOpen) View.VISIBLE else View.GONE
         clock.visibility = if (keyboardOpen || clockOnScreen) View.GONE else View.VISIBLE
         link.visibility = if (!linkQuiet && (!keyboardOpen || linkAlert)) View.VISIBLE else View.GONE
+        // Avec trois pastilles, le titre et Accueil ont besoin de la place.
+        val chips = listOf(timerChip, lid, bowl, temp, link).count { it.visibility == View.VISIBLE }
+        scaleButton.visibility = if (scaleOffered && !keyboardOpen && chips < 3) View.VISIBLE else View.GONE
         if (!keyboardOpen) return
         // Plusieurs alertes ouvertes en même temps : la pastille garde sa seule icône pour ne jamais pousser Accueil hors de 1024 px.
         val alerts = (if (lid.visibility == View.VISIBLE) 1 else 0) +

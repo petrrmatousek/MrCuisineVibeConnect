@@ -39,6 +39,7 @@ class VoiceSearchScreen(
     prompt: String? = null,
     private val onTranscript: (String) -> Unit,
 ) : Screen(a) {
+    override val offersScale get() = false
     override val title = screenTitle ?: tr("Recherche vocale")
     override val keepAwake get() = recording != null || request != null
     private val prompt = prompt ?: tr("Dites ce que vous aimeriez cuisiner.")

@@ -22,6 +22,7 @@ import app.toque.core.recipes.Weigh
 import app.toque.core.machine.JobState
 import app.toque.core.recipes.ManualPresets
 import app.toque.core.recipes.StepMachine
+import app.toque.core.robot.Feature
 import app.toque.core.robot.RobotProfiles
 import app.toque.core.update.Release
 import app.toque.machine.MachineService
@@ -31,6 +32,7 @@ import app.toque.ui.StockPictures
 import app.toque.ui.Ui
 import app.toque.ui.screens.CookScreen
 import app.toque.ui.screens.ManualScreen
+import app.toque.ui.screens.MealieLinkScreen
 import app.toque.ui.screens.ProgramScreen
 import app.toque.ui.screens.ProgramsScreen
 import app.toque.ui.screens.RecipeDoneScreen
@@ -368,6 +370,52 @@ class PresetsAndKeepWarmTest {
         shot("programme-riz-en-cours")
     }
 
+    /** Durée et température : la molette règle la ligne qu'on a touchée, la durée d'abord. */
+    @Test fun theKnobSetsTheLineThatWasTouched() {
+        start()
+        activity.push(ProgramsScreen(activity))
+        layout()
+        press(button("Sous-vide"))
+        val screen = activity.current as ProgramScreen
+        assertEquals(1, texts("1:00").size)
+        assertEquals(1, texts("60").size)
+        screen.onKnob(1)
+        layout()
+        assertEquals("durée", 1, texts("1:15").size)
+        assertEquals(1, texts("60").size)
+        press(button("Température"))
+        screen.onKnob(1)
+        layout()
+        assertEquals("durée inchangée", 1, texts("1:15").size)
+        assertTrue("température", texts("60").isEmpty())
+        press(described("Température −"))
+        assertEquals(1, texts("60").size)
+        press(described("−"))
+        screen.onKnob(1)
+        layout()
+        assertEquals("la durée a repris la molette", 1, texts("1:15").size)
+        assertEquals(1, texts("60").size)
+        assertFalse(app.machine.snapshot.busy)
+        press(button("Démarrer"))
+        waitFor("cuisson") { app.machine.snapshot.jobActive }
+        assertEquals(75 * 60_000L, app.machine.snapshot.totalMs)
+    }
+
+    /** Un appui sur la durée ouvre le pavé ; la durée tapée reste dans les bornes du programme. */
+    @Test fun aLoneTimeIsTypedWithinItsBounds() {
+        start()
+        activity.push(ProgramsScreen(activity))
+        layout()
+        press(button("Cuire des œufs"))
+        for ((digits, shown) in listOf("1200" to "12", "4500" to "20")) {
+            press(button("Durée"))
+            for (d in digits) press(button(d.toString()))
+            press(button("Valider"))
+            assertEquals(digits, 1, texts(shown).size)
+        }
+        assertFalse(app.machine.snapshot.busy)
+    }
+
     /** Toute la grille se voit d'un coup, et chaque écran de programme montre « Démarrer » en entier. */
     @Test fun everyProgramOpensWithItsStartInSight() {
         start()
@@ -446,6 +494,70 @@ class PresetsAndKeepWarmTest {
             StockPictures.source = before
             StockPictures.forget()
         }
+    }
+
+    /** Le gobelet : chaque programme du Smart dit s'il reste sur le couvercle ; rissoler et râper s'en passent. */
+    @Test fun everyProgramSaysWhatToDoWithTheCup() {
+        start()
+        for (f in ProgramsScreen.features()) {
+            val (on, text) = ProgramScreen.cup(f)!!
+            assertEquals(f.name, f.name != "TOAST" && f.name != "SLICER", on)
+            activity.push(ProgramsScreen(activity))
+            layout()
+            press(described(f.label))
+            assertEquals(f.name, 1, texts(text).size)
+            activity.back()
+            activity.back()
+            layout()
+        }
+    }
+
+    /** Réchauffer et épaissir sont à Toque : leur photo est dans l'APK, sans l'appli d'origine. */
+    @Test fun toquesOwnProgramsBringTheirPicture() {
+        val before = StockPictures.source
+        try {
+            StockPictures.source = { _, _ -> null }
+            StockPictures.forget()
+            start()
+            for (f in listOf(Feature.REHEAT, Feature.THICKEN)) {
+                activity.push(ProgramsScreen(activity))
+                layout()
+                press(described(f.label))
+                waitFor("photo de ${f.name}") {
+                    all(decor, android.widget.ImageView::class.java).any { it.drawable is android.graphics.drawable.BitmapDrawable && it.isShown }
+                }
+                activity.back()
+                activity.back()
+                layout()
+            }
+        } finally {
+            StockPictures.source = before
+            StockPictures.forget()
+        }
+    }
+
+    /** Barre du haut : la balance s'ouvre à côté du minuteur et rend l'écran d'où l'on vient ; absente là où elle ferait perdre une saisie. */
+    @Test fun theTopBarOpensTheScale() {
+        start()
+        fun scale() = all(decor, Icon::class.java).filter { it.isShown && it.contentDescription == "Balance" }
+        val programs = ProgramsScreen(activity)
+        activity.push(programs)
+        layout()
+        val b = scale().single()
+        val timer = all(decor, Icon::class.java).single { it.isShown && it.contentDescription == "Minuteur" }
+        assertEquals(timer.top, b.top)
+        assertTrue(b.left >= timer.right)
+        b.performClick()
+        b.performClick()
+        layout()
+        assertEquals("Balance", activity.current!!.title)
+        assertEquals(0, scale().size)
+        activity.back()
+        layout()
+        assertTrue(activity.current === programs)
+        activity.push(MealieLinkScreen(activity))
+        layout()
+        assertEquals(0, scale().size)
     }
 
     /** Molette : tourner choisit, appuyer ouvre ; un double appui n'a rien lancé, l'appui suivant démarre. */

@@ -18,6 +18,7 @@ import java.util.Locale
 
 /** Balance intégrée avec panneau d'historique des pesées et auto-enregistrement. */
 class ScaleScreen(a: MainActivity, private val forcedIngredient: String? = null) : Screen(a) {
+    override val offersScale get() = false
     override val title = tr("Balance")
     override val keepAwake: Boolean get() = true
 

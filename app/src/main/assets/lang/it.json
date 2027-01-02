@@ -1533,5 +1533,10 @@
   "Thème de nuit": "Tema di notte",
   "Aujourd'hui, lever du soleil à %s et coucher à %s, d'après le fuseau horaire du robot.": "Oggi il sole sorge alle %s e tramonta alle %s, in base al fuso orario del robot.",
   "Fuseau horaire sans position connue : jour de %d h à %d h.": "Fuso orario senza posizione nota: giorno dalle %d alle %d.",
-  "Le thème change sur l'accueil, jamais pendant un programme.": "Il tema cambia nella schermata iniziale, mai durante un programma."
+  "Le thème change sur l'accueil, jamais pendant un programme.": "Il tema cambia nella schermata iniziale, mai durante un programma.",
+  "Taille": "Dimensione",
+  "Degré de cuisson": "Cottura",
+  "Avec le gobelet": "Con il misurino",
+  "Sans le gobelet": "Senza il misurino",
+  "Gobelet avec le panier, pas avec les plateaux vapeur": "Misurino con il cestello, non con i vassoi per il vapore"
 }

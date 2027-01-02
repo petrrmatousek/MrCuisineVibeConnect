@@ -26,6 +26,7 @@ import app.toque.ui.Ui
  * l'ordinateur (`adb connect <IP>:5555`), lisible à bout de bras. Tient sur l'écran du robot sans défiler.
  */
 class AdbWifiScreen(a: MainActivity) : Screen(a) {
+    override val offersScale get() = false
     override val title = tr("ADB par Wi-Fi")
     private lateinit var row: LinearLayout
     private lateinit var sw: FrameLayout

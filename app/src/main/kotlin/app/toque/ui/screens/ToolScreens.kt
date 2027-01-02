@@ -116,6 +116,7 @@ class LogScreen(a: MainActivity) : Screen(a) {
  * Les codes reçus sont retenus. « Plus tard » laisse le rappel sur l'accueil.
  */
 class KnobSetupScreen(a: MainActivity) : Screen(a) {
+    override val offersScale get() = false
     override val title = tr("Réglage du bouton")
     private lateinit var stepView: TextView
     private lateinit var ask: TextView
@@ -202,6 +203,7 @@ class KnobSetupScreen(a: MainActivity) : Screen(a) {
 
 /** Réglage du bouton rotatif : on tourne, l'appli retient les codes reçus. */
 class KnobScreen(a: MainActivity) : Screen(a) {
+    override val offersScale get() = false
     override val title = tr("Bouton rotatif")
     private lateinit var info: TextView
     private lateinit var last: TextView

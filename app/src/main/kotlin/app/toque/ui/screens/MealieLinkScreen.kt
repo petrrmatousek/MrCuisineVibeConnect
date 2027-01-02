@@ -21,6 +21,7 @@ import app.toque.ui.Ui
  * dans Mealie (Profil › Jetons d'API).
  */
 class MealieLinkScreen(a: MainActivity) : Screen(a) {
+    override val offersScale get() = false
     override val title = "Mealie"
     private lateinit var scroll: ScrollView
     private lateinit var col: LinearLayout

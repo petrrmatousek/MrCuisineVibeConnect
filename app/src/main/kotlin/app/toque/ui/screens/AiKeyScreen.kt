@@ -34,6 +34,7 @@ import app.toque.ui.Ui
  * La clé n'est jamais réaffichée une fois enregistrée ; l'écran ne se capture pas (le QR code porte un secret).
  */
 internal class AiKeyScreen(a: MainActivity, private val provider: AiProvider = AiProviders.OPENAI) : Screen(a) {
+    override val offersScale get() = false
     override val title = tr("Clé API %s", provider.label)
     private enum class Code { STARTING, SHOWN, RECEIVED, EXPIRED, NO_WIFI }
 

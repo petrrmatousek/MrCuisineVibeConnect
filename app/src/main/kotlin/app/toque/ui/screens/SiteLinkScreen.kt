@@ -23,6 +23,7 @@ import app.toque.ui.Ui
  * Le mot de passe n'est pas gardé : le site rend une clé propre à ce robot.
  */
 class SiteLinkScreen(a: MainActivity) : Screen(a) {
+    override val offersScale get() = false
     override val title = tr("Compte Toque")
     private lateinit var scroll: ScrollView
     private lateinit var col: LinearLayout

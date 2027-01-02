@@ -1533,5 +1533,10 @@
   "Thème de nuit": "Design in der Nacht",
   "Aujourd'hui, lever du soleil à %s et coucher à %s, d'après le fuseau horaire du robot.": "Heute geht die Sonne um %s auf und um %s unter, laut Zeitzone des Roboters.",
   "Fuseau horaire sans position connue : jour de %d h à %d h.": "Für diese Zeitzone ist kein Ort bekannt: Tag ist von %d bis %d Uhr.",
-  "Le thème change sur l'accueil, jamais pendant un programme.": "Das Design wechselt auf dem Startbildschirm, nie während eines Programms."
+  "Le thème change sur l'accueil, jamais pendant un programme.": "Das Design wechselt auf dem Startbildschirm, nie während eines Programms.",
+  "Taille": "Größe",
+  "Degré de cuisson": "Gargrad",
+  "Avec le gobelet": "Mit Messbecher",
+  "Sans le gobelet": "Ohne Messbecher",
+  "Gobelet avec le panier, pas avec les plateaux vapeur": "Messbecher beim Garkorb, nicht bei den Dampfaufsätzen"
 }

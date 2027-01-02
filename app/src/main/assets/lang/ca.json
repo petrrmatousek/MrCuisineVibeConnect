@@ -1533,5 +1533,10 @@
   "Thème de nuit": "Tema de nit",
   "Aujourd'hui, lever du soleil à %s et coucher à %s, d'après le fuseau horaire du robot.": "Avui el sol surt a les %s i es pon a les %s, segons el fus horari del robot.",
   "Fuseau horaire sans position connue : jour de %d h à %d h.": "Fus horari sense ubicació coneguda: de dia de %d a %d h.",
-  "Le thème change sur l'accueil, jamais pendant un programme.": "El tema canvia a la pantalla d'inici, mai durant un programa."
+  "Le thème change sur l'accueil, jamais pendant un programme.": "El tema canvia a la pantalla d'inici, mai durant un programa.",
+  "Taille": "Mida",
+  "Degré de cuisson": "Punt de cocció",
+  "Avec le gobelet": "Amb el got mesurador",
+  "Sans le gobelet": "Sense el got mesurador",
+  "Gobelet avec le panier, pas avec les plateaux vapeur": "Got mesurador amb la cistella, no amb les safates de vapor"
 }

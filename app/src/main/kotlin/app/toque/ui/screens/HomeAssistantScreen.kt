@@ -17,6 +17,7 @@ import app.toque.ui.Ui
 
 /** Réglages › Téléphone › Home Assistant : l'état du robot publié en MQTT, en lecture seule ([app.toque.HomeAssistant]). */
 class HomeAssistantScreen(a: MainActivity) : Screen(a) {
+    override val offersScale get() = false
     override val title = "Home Assistant (MQTT)"
     private lateinit var scroll: ScrollView
     private lateinit var intro: TextView

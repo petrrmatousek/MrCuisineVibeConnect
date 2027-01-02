@@ -32,6 +32,7 @@ internal class AiRequestScreen(
     /** La recette perso d'où part la modification : la proposition pourra la remplacer. */
     private val target: Recipe? = null,
 ) : Screen(a) {
+    override val offersScale get() = false
     override val title = when {
         onSearch != null -> tr("Recherche vocale")
         original != null -> tr("Modifier avec l’IA")

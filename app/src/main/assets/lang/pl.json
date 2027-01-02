@@ -1533,5 +1533,10 @@
   "Thème de nuit": "Motyw nocny",
   "Aujourd'hui, lever du soleil à %s et coucher à %s, d'après le fuseau horaire du robot.": "Dziś słońce wschodzi o %s i zachodzi o %s, według strefy czasowej robota.",
   "Fuseau horaire sans position connue : jour de %d h à %d h.": "Brak znanego położenia dla tej strefy czasowej: dzień trwa od %d do %d.",
-  "Le thème change sur l'accueil, jamais pendant un programme.": "Motyw zmienia się na ekranie głównym, nigdy podczas programu."
+  "Le thème change sur l'accueil, jamais pendant un programme.": "Motyw zmienia się na ekranie głównym, nigdy podczas programu.",
+  "Taille": "Wielkość",
+  "Degré de cuisson": "Stopień ugotowania",
+  "Avec le gobelet": "Z miarką",
+  "Sans le gobelet": "Bez miarki",
+  "Gobelet avec le panier, pas avec les plateaux vapeur": "Miarka przy koszyku, nie przy tacach do pary"
 }

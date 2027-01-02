@@ -24,6 +24,7 @@ import app.toque.wifi.WifiJob
  * signal) et accès direct aux réglages Wi-Fi d'Android.
  */
 class WifiScreen(a: MainActivity) : Screen(a) {
+    override val offersScale get() = false
     override val title = "Wi-Fi"
     private lateinit var sw: FrameLayout
     private lateinit var knob: View

@@ -16,6 +16,10 @@ import java.util.concurrent.Executors
 /**
  * Les photos des programmes du Smart, lues dans l'appli d'origine installée sur le robot. Toque n'en contient aucune :
  * elles appartiennent à Lidl. Appli absente, autre version ou photo illisible : le dessin de Toque reste.
+ *
+ * Les programmes propres à Toque ont leur photo dans assets/programs, libre et détourée : « réchauffer »
+ * https://www.rawpixel.com/image/5970628/pumpkin-soup (CC0), « épaissir »
+ * https://www.pexels.com/photo/top-view-of-bowls-with-different-sauces-5899670/ (licence Pexels).
  */
 internal object StockPictures {
     private val NAMES = mapOf(
@@ -25,6 +29,7 @@ internal object StockPictures {
         Feature.FERMENT to "fermentation", Feature.RICE to "rice_cooking", Feature.KETTLE to "kettle",
         Feature.SLICER to "food_processor",
     )
+    private val OWN = mapOf(Feature.REHEAT to "reheat", Feature.THICKEN to "thicken")
 
     /** Photo [name] de l'appli d'origine, ou null ; remplacée par les essais. Appelée hors du fil principal. */
     internal var source: (Context, String) -> InputStream? = ::fromStockApp
@@ -48,9 +53,10 @@ internal object StockPictures {
      * seule fois, hors du fil principal : la vue rendue est vide jusque-là.
      */
     fun view(c: Context, feature: Feature, sizePx: Int, drawing: () -> View): View {
-        val name = NAMES[feature] ?: return drawing()
+        val own = OWN[feature]
+        val name = own ?: NAMES[feature] ?: return drawing()
         val box = FrameLayout(c)
-        val key = "${RobotProfiles.active.vendorPackage}/$name/$sizePx"
+        val key = "${if (own != null) "toque" else RobotProfiles.active.vendorPackage}/$name/$sizePx"
         fun fill(b: Bitmap?) {
             if (b == null) box.addView(drawing(), Ui.flp(Ui.WRAP, Ui.WRAP, android.view.Gravity.CENTER))
             else box.addView(ImageView(c).apply { setImageBitmap(b); scaleType = ImageView.ScaleType.FIT_CENTER }, Ui.flp())
@@ -58,7 +64,7 @@ internal object StockPictures {
         if (key in cache) fill(cache[key])
         else {
             val app = c.applicationContext
-            val read = source
+            val read: (Context, String) -> InputStream? = if (own != null) { a, n -> a.assets.open("programs/$n.webp") } else source
             worker.execute {
                 val b = try { decode(app, name, sizePx, read) } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null }
                 main.post { cache[key] = b; fill(b) }

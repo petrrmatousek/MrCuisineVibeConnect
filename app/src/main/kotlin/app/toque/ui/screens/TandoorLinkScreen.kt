@@ -16,6 +16,7 @@ import app.toque.ui.Ui
 
 /** Link this robot to a Tandoor Recipes server: its address and an API token created in Tandoor (Settings › API). */
 class TandoorLinkScreen(a: MainActivity) : Screen(a) {
+    override val offersScale get() = false
     override val title = "Tandoor"
     private lateinit var scroll: ScrollView
     private lateinit var col: LinearLayout

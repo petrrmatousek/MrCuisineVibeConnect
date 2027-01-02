@@ -24,7 +24,6 @@ import app.toque.ui.Icon
 import app.toque.ui.KnobFocus
 import app.toque.ui.MainActivity
 import app.toque.ui.Screen
-import app.toque.ui.StockPictures
 import app.toque.ui.TouchWatch
 import app.toque.ui.Ui
 
@@ -56,8 +55,8 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
         lateinit var plusIcon: Icon
     }
 
-    /** Un choix parmi quelques valeurs, un bouton pour chacune ([ProgramScreen]). */
-    internal class Choice(val labels: List<String>, var index: Int = 0)
+    /** Un choix parmi quelques valeurs, un bouton pour chacune ([ProgramScreen]) ; [name] quand il y en a plusieurs. */
+    internal class Choice(val labels: List<String>, var index: Int = 0, val name: String = "")
 
     private fun smart(f: Feature, icon: Icon.Kind, text: String, p: SmartProgram, default: Int, step: Int,
                       choices: List<Choice> = emptyList(), onChoice: (Prog) -> Unit = {},
@@ -68,8 +67,8 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
 
     private val isSmart = RobotProfiles.active != RobotProfiles.MC_CONNECT
     private val dough = Choice(Programs.Dough.values().map { it.label })
-    private val eggSize = Choice(Programs.EggSize.values().map { it.label })
-    private val eggDoneness = Choice(Programs.EggDoneness.values().map { it.label })
+    private val eggSize = Choice(Programs.EggSize.values().map { it.label }, name = tr("Taille"))
+    private val eggDoneness = Choice(Programs.EggDoneness.values().map { it.label }, name = tr("Degré de cuisson"))
     private val rice = Choice(Programs.Rice.values().map { it.label })
     private val thicken = Choice(Programs.Thicken.values().map { it.label })
 
@@ -191,12 +190,6 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
             return if (programs.isSmart && p != null) ProgramScreen(a, programs, p) else programs
         }
 
-        /** Écran d'un programme : sa photo dans l'appli d'origine, sur [size], ou le dessin de Toque sur [badgeSize]. */
-        internal fun picture(c: android.content.Context, p: Prog, size: Int, badgeSize: Int, iconSize: Int): View =
-            StockPictures.view(c, p.feature, Ui.u(size)) {
-                FrameLayout(c).apply { addView(badge(c, p.icon, badgeSize, iconSize), Ui.flp(Ui.u(badgeSize), Ui.u(badgeSize), Gravity.CENTER)) }
-            }
-
         /** Le rond d'un programme, de la couleur choisie comme ceux de l'accueil. */
         internal fun badge(c: android.content.Context, icon: Icon.Kind, size: Int, iconSize: Int): View {
             val b = FrameLayout(c)
@@ -282,7 +275,6 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
     private fun tile(p: Prog): View {
         val t = Ui.vertical(c, Gravity.CENTER)
         t.background = Ui.pressable(Ui.round(0, 26f), 26f)
-        // Les dessins ici, d'un seul style ; la photo attend sur l'écran du programme.
         val box = FrameLayout(c)
         box.addView(badge(c, p.icon, 86, 56), Ui.flp(Ui.u(86), Ui.u(86), Gravity.CENTER))
         t.addView(box, LinearLayout.LayoutParams(Ui.u(100), Ui.u(100)))

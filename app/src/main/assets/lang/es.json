@@ -1533,5 +1533,10 @@
   "Thème de nuit": "Tema de noche",
   "Aujourd'hui, lever du soleil à %s et coucher à %s, d'après le fuseau horaire du robot.": "Hoy el sol sale a las %s y se pone a las %s, según la zona horaria del robot.",
   "Fuseau horaire sans position connue : jour de %d h à %d h.": "Zona horaria sin ubicación conocida: de día de %d a %d h.",
-  "Le thème change sur l'accueil, jamais pendant un programme.": "El tema cambia en la pantalla de inicio, nunca durante un programa."
+  "Le thème change sur l'accueil, jamais pendant un programme.": "El tema cambia en la pantalla de inicio, nunca durante un programa.",
+  "Taille": "Tamaño",
+  "Degré de cuisson": "Punto de cocción",
+  "Avec le gobelet": "Con el cubilete",
+  "Sans le gobelet": "Sin el cubilete",
+  "Gobelet avec le panier, pas avec les plateaux vapeur": "Cubilete con el cestillo, no con las bandejas de vapor"
 }

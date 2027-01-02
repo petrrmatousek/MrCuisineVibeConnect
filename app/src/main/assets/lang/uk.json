@@ -1533,5 +1533,10 @@
   "Thème de nuit": "Тема вночі",
   "Aujourd'hui, lever du soleil à %s et coucher à %s, d'après le fuseau horaire du robot.": "Сьогодні сонце сходить о %s і заходить о %s, за часовим поясом робота.",
   "Fuseau horaire sans position connue : jour de %d h à %d h.": "Для цього часового поясу місце невідоме: день триває з %d до %d години.",
-  "Le thème change sur l'accueil, jamais pendant un programme.": "Тема змінюється на головному екрані, ніколи під час програми."
+  "Le thème change sur l'accueil, jamais pendant un programme.": "Тема змінюється на головному екрані, ніколи під час програми.",
+  "Taille": "Розмір",
+  "Degré de cuisson": "Ступінь варіння",
+  "Avec le gobelet": "З мірним ковпачком",
+  "Sans le gobelet": "Без мірного ковпачка",
+  "Gobelet avec le panier, pas avec les plateaux vapeur": "Мірний ковпачок — з кошиком, але не з лотками для пари"
 }
